@@ -46,7 +46,8 @@ test("board: a move with a transition screen waits for it, and Cancel leaves the
   const drag = async () => {
     const from = (await waiting.boundingBox())!;
     const to = (await page.getByRole("group", { name: "Done column" }).boundingBox())!;
-    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    // hover waits until the card is what the pointer hits (a closing dialog no longer covers it).
+    await waiting.hover();
     await page.mouse.down();
     await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2, { steps: 3 });
     await expect(announced).toHaveText(`${req.key} is over Waiting for support.`);
