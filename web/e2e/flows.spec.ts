@@ -68,8 +68,15 @@ test("board: keyboard drag moves a card to the next column", async ({ page }) =>
   const card = page.getByRole("button", { name: new RegExp(`${task.key}`) }).first();
   await expect(card).toBeVisible();
   await card.focus();
+  // Wait for the drag to announce each step: an arrow key pressed in the instant after Space
+  // picks the card up is lost (dnd-kit is not listening for it yet), so press it until it lands.
+  const announced = page.locator('[id^="DndLiveRegion"]');
   await page.keyboard.press("Space");
-  await page.keyboard.press("ArrowRight");
+  await expect(announced).toHaveText(`${task.key} is over Backlog.`);
+  await expect(async () => {
+    await page.keyboard.press("ArrowRight");
+    await expect(announced).toHaveText(`${task.key} is over Selected for Development.`, { timeout: 1_000 });
+  }).toPass();
   await page.keyboard.press("Space");
   await expect.poll(async () => (await a.get(`/issues/${task.key}`)).status.name, { timeout: 15_000 }).toBe("Selected for Development");
 });
