@@ -83,8 +83,12 @@ test("dashboards: template, gadgets, configure, reorder, save, share and copy", 
   await page.getByRole("button", { name: `Move Velocity · ${key}` }).focus();
   await page.keyboard.press("Space");
   await expect(announcement).toContainText(`Velocity · ${key} is over position 4 of 6`);
-  await page.keyboard.press("ArrowUp");
-  await expect(announcement).toContainText(`Velocity · ${key} is over position 2 of 6`);
+  // An arrow key pressed in the instant after Space lifts the gadget is lost (dnd-kit is not
+  // listening for it yet), so press it until the move is announced.
+  await expect(async () => {
+    await page.keyboard.press("ArrowUp");
+    await expect(announcement).toContainText(`Velocity · ${key} is over position 2 of 6`, { timeout: 1_000 });
+  }).toPass();
   await page.keyboard.press("Space");
   await expect(announcement).toContainText(`Velocity · ${key} was dropped at position 2 of 6`);
   await expect.poll(() => gadgetOrder(page)).toEqual(["health", "velocity", "burndown", "burnup", "assignees", "at-risk"]);
