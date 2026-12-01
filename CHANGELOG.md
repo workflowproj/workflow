@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.5.0](https://github.com/workflowproj/workflow/compare/v0.4.1...v0.5.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **timeline:** GET /api/v1/timeline requires `projects` or `programme`; without either it returns 400 instead of every project you can browse.
+
+### Features
+
+* **timeline:** saved timelines for groups of projects ([#39](https://github.com/workflowproj/workflow/issues/39)) ([672c90a](https://github.com/workflowproj/workflow/commit/672c90a9689a9217f194550f04e0e53187327fac))
+
+
+### Bug Fixes
+
+* **deps:** bump golang from 1.27.3-alpine3.24 to 1.27.4-alpine3.24 ([#54](https://github.com/workflowproj/workflow/issues/54)) ([1def07d](https://github.com/workflowproj/workflow/commit/1def07d91e1c63b3b6ebf60138be9eb02476b163))
+* **deps:** combine the open Dependabot updates (Go modules, npm, actions) ([#62](https://github.com/workflowproj/workflow/issues/62)) ([e0730d2](https://github.com/workflowproj/workflow/commit/e0730d23261588428b7649bc8aa2a19cefdc6c6e))
+* **deps:** combine the open Dependabot updates (Go modules, npm, base images, actions, k3d) ([#56](https://github.com/workflowproj/workflow/issues/56)) ([c08db46](https://github.com/workflowproj/workflow/commit/c08db4674a687ec2eb291e6825c48295d6f44554))
+* **e2e:** get the E2E job green again after the dependency updates ([#61](https://github.com/workflowproj/workflow/issues/61)) ([b5a05b8](https://github.com/workflowproj/workflow/commit/b5a05b8625b1b8adcf0c17a2aba184038d304854))
+
 ## [0.4.1](https://github.com/workflowproj/workflow/compare/v0.4.0...v0.4.1) (2026-11-01)
 
 
