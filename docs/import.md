@@ -125,6 +125,12 @@ server with `WFM_OUTBOUND_ALLOWED_HOSTS=127.0.0.1` (or `WFM_WEBHOOK_ALLOW_PRIVAT
 wizard against `http://127.0.0.1:8599`. `E2E_FAKE_JIRA=http://127.0.0.1:8599 npx playwright test
 jira-import` runs the wizard's end-to-end test against it.
 
+In the k3d cluster, the fake runs as a Deployment (`deploy/k3d/fakejira`, built from the
+Dockerfile's `fakejira` target), and the development values let the app's pods reach it. The CI
+end-to-end job runs the wizard's test this way, with
+`E2E_FAKE_JIRA=http://fakejira.fakejira.svc:8599`. Only the app calls that address, so it doesn't
+need to resolve in the browser. The steps are in `deploy/k3d/fakejira/kustomization.yaml`.
+
 ---
 
 Jira is a trademark of Atlassian. Workflow is not affiliated with, endorsed or sponsored by

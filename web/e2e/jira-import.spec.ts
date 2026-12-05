@@ -8,8 +8,9 @@ import { signIn } from "./helpers";
  *   E2E_FAKE_JIRA=http://127.0.0.1:8599 npx playwright test jira-import
  *
  * The server must be allowed to reach it (WFM_OUTBOUND_ALLOWED_HOSTS=127.0.0.1, or
- * WFM_WEBHOOK_ALLOW_PRIVATE=true). Skipped when E2E_FAKE_JIRA is not set (e.g. in the k3d CI
- * run, where the cluster cannot reach a fake on the runner).
+ * WFM_WEBHOOK_ALLOW_PRIVATE=true). Only the server calls the fake; the browser just types its
+ * address. In the k3d CI run the fake runs in the cluster (deploy/k3d/fakejira) and
+ * E2E_FAKE_JIRA=http://fakejira.fakejira.svc:8599. Skipped when E2E_FAKE_JIRA is not set.
  */
 const fake = process.env.E2E_FAKE_JIRA;
 
