@@ -5018,7 +5018,7 @@ export interface components {
          */
         EmailDelivery: "immediate" | "digest" | "off";
         EmailNotificationPreference: {
-            /** @description Notification kind: assigned, commented, transitioned or automation */
+            /** @description Notification kind: assigned, mentioned, commented, transitioned, automation, sla, requests or approvals */
             kind: string;
             label: string;
             description: string;

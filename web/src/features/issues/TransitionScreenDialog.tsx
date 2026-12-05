@@ -156,6 +156,7 @@ export function TransitionScreenDialog({
                 placeholder={commentOnScreen?.required ? "Explain the change…" : "Add a comment (optional)…"}
                 minHeight={72}
                 onSubmit={submit}
+                mentionProject={projectKey}
                 className={errorFor("comment") ? "border-danger" : undefined}
               />
             )}

@@ -27,7 +27,8 @@ func TestDeliveryFor(t *testing.T) {
 	}{
 		{"assignments default to immediate", nil, "assigned", true, Immediate},
 		{"comments default to the digest", nil, "commented", true, Digest},
-		{"unknown kinds go to the digest", nil, "mentioned", true, Digest},
+		{"mentions default to immediate", nil, "mentioned", true, Immediate},
+		{"unknown kinds go to the digest", nil, "reacted", true, Digest},
 		{"no issue, no email", nil, "assigned", false, ""},
 		{"override", func(r dbq.EmailRecipientRow) dbq.EmailRecipientRow {
 			r.Deliveries = []byte(`{"assigned":"off","commented":"immediate"}`)

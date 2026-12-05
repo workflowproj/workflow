@@ -69,8 +69,8 @@ feature gates and no licence keys.
 - **Identity**: sign-in with any OpenID Connect provider, groups from sign-in tokens, single and
   back-channel logout, directory sync from Google Workspace or Keycloak, SCIM 2.0, and local
   accounts with two-factor authentication.
-- **Notifications**: in the app and by email, immediately or in a daily digest, plus Slack and
-  Mattermost channels.
+- **Notifications**: @mentions, in the app and by email, immediately or in a daily digest, plus
+  Slack and Mattermost channels.
 - **API and AI assistants**: a REST API (OpenAPI 3.1), access tokens, and an MCP server so Claude
   and other assistants can work with issues as you.
 - **Import from Jira**: Cloud or Data Center projects with their history, re-runnable while teams

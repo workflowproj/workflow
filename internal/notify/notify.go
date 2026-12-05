@@ -48,6 +48,7 @@ type Kind struct {
 // Kinds in display order. Notifications of a kind not listed here are emailed in the digest.
 var Kinds = []Kind{
 	{Key: "assigned", Label: "Assigned to me", Description: "Someone assigns an issue to you.", Noun: "assignments", Default: Immediate},
+	{Key: "mentioned", Label: "Mentions", Description: "Someone mentions you in a comment or an issue description.", Noun: "mentions", Default: Immediate},
 	{Key: "commented", Label: "Comments", Description: "New comments on issues you report, are assigned to or watch.", Noun: "comments", Default: Digest},
 	{Key: "transitioned", Label: "Status changes", Description: "Issues you report, are assigned to or watch move to another status.", Noun: "status changes", Default: Digest},
 	{Key: "automation", Label: "Automation", Description: "Automation rules that notify you about an issue.", Noun: "automation updates", Default: Digest},
