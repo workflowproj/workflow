@@ -257,6 +257,15 @@ func (InboundEmail) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{MaxAttempts: 6, UniqueOpts: river.UniqueOpts{ByArgs: true}}
 }
 
+// InboundEmailPoll reads new email from the IMAP mailbox (periodic, when one is configured).
+type InboundEmailPoll struct{}
+
+func (InboundEmailPoll) Kind() string { return "inbound_email_poll" }
+
+func (InboundEmailPoll) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByState: []rivertype.JobState{rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateScheduled, rivertype.JobStateRunning}}}
+}
+
 // SLACheck marks SLA clocks that went past their goal and raises sla.breached (periodic).
 type SLACheck struct{}
 

@@ -151,6 +151,19 @@ Email to service desks ([Service desk](service-desk.md#email-to-the-desk), set u
 | `WFM_INBOUND_EMAIL_MAX_MB` | `40` | larger emails are refused (`413`), so the mail service bounces them |
 | `WFM_INBOUND_EMAIL_AUTHSERV_ID` | — | your mail server's name in the `Authentication-Results` header it adds (e.g. `mx.google.com`). Set, a reply is also matched by `[KEY-1]` in its subject when that server says the sender passed DMARC |
 
+Or a mailbox the workers read over IMAP, instead of or as well as the webhook:
+
+| Variable | Default | |
+|---|---|---|
+| `WFM_INBOUND_IMAP_HOST` | — | turns it on, e.g. `imap.gmail.com` |
+| `WFM_INBOUND_IMAP_PORT` | `993` (`143` without `tls`) | |
+| `WFM_INBOUND_IMAP_TLS` | `tls` | `tls` (implicit), `starttls`, or `none` (development only: the password would cross the network in the clear) |
+| `WFM_INBOUND_IMAP_USERNAME`, `WFM_INBOUND_IMAP_PASSWORD` | — | the mailbox's sign-in; an app password for Gmail. Keep the password in the Secret |
+| `WFM_INBOUND_IMAP_FOLDER` | `INBOX` | the folder read |
+| `WFM_INBOUND_IMAP_PROCESSED_FOLDER` | `Workflow/Processed` | each message taken is moved here (the folder is created if missing) |
+| `WFM_INBOUND_IMAP_MARK_READ` | `false` | `true` leaves taken messages in the folder, marked as read, and takes only unread ones |
+| `WFM_INBOUND_IMAP_POLL_INTERVAL` | `1m` | how often the workers check (at least `10s`) |
+
 ## Slack and Mattermost
 
 See [chat.md](chat.md). Channel notifications need no configuration; these enable the `/wfm` command.

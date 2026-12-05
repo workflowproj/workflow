@@ -2,8 +2,8 @@
 
 -- name: InsertInboundEmail :one
 -- No row when the message was stored already.
-INSERT INTO inbound_emails (message_id, received_via, envelope_to, from_address, subject, size, raw, status, reason, processed_at)
-VALUES (@message_id, @received_via, sqlc.narg(envelope_to), @from_address, @subject, @size, @raw, @status, sqlc.narg(reason),
+INSERT INTO inbound_emails (message_id, received_via, envelope_to, from_address, subject, size, raw, status, reason, project_id, processed_at)
+VALUES (@message_id, @received_via, sqlc.narg(envelope_to), @from_address, @subject, @size, @raw, @status, sqlc.narg(reason), sqlc.narg(project_id),
         CASE WHEN @status::text = 'pending' THEN NULL ELSE now() END)
 ON CONFLICT (message_id) DO NOTHING
 RETURNING id;
@@ -51,3 +51,14 @@ UPDATE service_desks SET email_address = sqlc.narg(email_address), email_request
     email_senders = @email_senders, updated_at = now()
 WHERE project_id = @project_id
 RETURNING *;
+
+-- name: RecordMailboxPoll :exec
+-- A poll of the IMAP mailbox: error is NULL when it worked.
+INSERT INTO inbound_mailbox_status (id, last_poll_at, last_success_at, last_error, last_fetched)
+VALUES (1, now(), CASE WHEN sqlc.narg(error)::text IS NULL THEN now() END, sqlc.narg(error), @fetched)
+ON CONFLICT (id) DO UPDATE SET last_poll_at = now(),
+    last_success_at = CASE WHEN EXCLUDED.last_error IS NULL THEN now() ELSE inbound_mailbox_status.last_success_at END,
+    last_error = EXCLUDED.last_error, last_fetched = EXCLUDED.last_fetched;
+
+-- name: GetMailboxStatus :one
+SELECT * FROM inbound_mailbox_status WHERE id = 1;

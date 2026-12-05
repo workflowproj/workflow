@@ -114,6 +114,7 @@ func (a *App) handlers() []handler {
 		reg(a.JiraImport.Budget+5*time.Minute, a.JiraImport.Work),
 		reg(time.Minute, a.ServiceDesk.HandleEvent),
 		reg(2*time.Minute, a.ServiceDesk.ProcessEmail),
+		reg(5*time.Minute, func(ctx context.Context, _ jobs.InboundEmailPoll) error { return a.ServiceDesk.PollMailbox(ctx) }),
 		reg(5*time.Minute, func(ctx context.Context, _ jobs.SLACheck) error { return a.ServiceDesk.CheckBreaches(ctx) }),
 		reg(30*time.Minute, a.ServiceDesk.RecomputeProject),
 	}
@@ -146,6 +147,9 @@ func (a *App) periodicJobs() []*river.PeriodicJob {
 		every(time.Hour, jobs.Maintenance{}),
 		every(5*time.Minute, jobs.EmailDigests{}),
 		every(time.Minute, jobs.SLACheck{}),
+	}
+	if m := a.Cfg.InboundEmail.IMAP; m.Host != "" {
+		out = append(out, every(m.PollInterval, jobs.InboundEmailPoll{}))
 	}
 	if a.Cfg.SCMReconcileInterval > 0 {
 		out = append(out, every(a.Cfg.SCMReconcileInterval, jobs.SCMReconcile{}))

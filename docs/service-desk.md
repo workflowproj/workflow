@@ -258,16 +258,18 @@ the help centre.
 
 ### Setting it up
 
-1. The server's administrator sets `WFM_INBOUND_EMAIL_TOKEN` and has a mail service post each
-   email to the server's email webhook, `WFM_HOOKS_PUBLIC_URL/hooks/email/inbound`.
-   [deployment.md](deployment.md#incoming-email) has recipes for a Cloudflare Email Worker,
-   Postfix, SendGrid, Mailgun and Postmark. Administration → Email shows whether it is on.
+1. The server's administrator sets up incoming email
+   ([deployment.md](deployment.md#incoming-email)): either a mail service posts each email to
+   the server's email webhook (`WFM_INBOUND_EMAIL_TOKEN`; recipes for a Cloudflare Email Worker,
+   Postfix, SendGrid, Mailgun and Postmark), or the workers read a mailbox over IMAP
+   (`WFM_INBOUND_IMAP_*`, e.g. Gmail with an app password). Administration → Email shows
+   whether it is on.
 2. A project admin opens Project settings → Help centre → **Email** and sets:
    - **Email address**: the address customers write to, e.g. `help@example.com`. Mail for it
-     must reach the webhook. One webhook serves every desk; each email goes to the desk whose
-     address it was sent to (the delivering service's recipient, then `Delivered-To`,
-     `X-Original-To`, `To` and `Cc`). The address can't be Workflow's own sending address
-     (`WFM_SMTP_FROM`), a person's address in Workflow or another desk's.
+     must reach the webhook or the mailbox. One webhook or mailbox serves every desk; each email
+     goes to the desk whose address it was sent to (the delivering service's recipient, then
+     `Delivered-To`, `X-Original-To`, `To` and `Cc`). The address can't be Workflow's own
+     sending address (`WFM_SMTP_FROM`), a person's address in Workflow or another desk's.
    - **New requests by email**: the request type of emails that start a new conversation. Its
      form can only require a summary and a description. Without one, the desk takes only
      replies by email.

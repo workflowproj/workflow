@@ -5099,9 +5099,12 @@ export interface components {
         };
         /** @description Email to service desks */
         IncomingEmailStatus: {
-            /** @description WFM_INBOUND_EMAIL_TOKEN is set */
+            /** @description Email reaches the desks (by webhook or from a mailbox) */
             receiving: boolean;
+            /** @description WFM_INBOUND_EMAIL_TOKEN is set */
+            webhook: boolean;
             webhookUrl: string;
+            mailbox?: components["schemas"]["IncomingMailbox"];
             maxSizeMb: number;
             /** @description Whose Authentication-Results header is trusted (WFM_INBOUND_EMAIL_AUTHSERV_ID) */
             trustedAuthservId?: string;
@@ -5109,6 +5112,29 @@ export interface components {
             desks: number;
             /** Format: date-time */
             lastReceivedAt?: string;
+        };
+        /** @description The IMAP mailbox the workers read (WFM_INBOUND_IMAP_*) */
+        IncomingMailbox: {
+            host: string;
+            port: number;
+            /** @enum {string} */
+            tls: "tls" | "starttls" | "none";
+            /** @description The password is never shown */
+            username: string;
+            folder: string;
+            /** @description Where taken messages go (unless they are marked read) */
+            processedFolder?: string;
+            /** @description Taken messages stay in the folder */
+            markRead: boolean;
+            pollIntervalSeconds: number;
+            /** Format: date-time */
+            lastPollAt?: string;
+            /** Format: date-time */
+            lastSuccessAt?: string;
+            /** @description Why the last poll failed */
+            lastError?: string;
+            /** @description Messages the last poll took */
+            lastFetched?: number;
         };
         EmailTestResult: {
             to: string;
@@ -5726,15 +5752,17 @@ export interface components {
         };
         /** @description Email to the desk. Emails to its address become requests, and replies to its emails are added to their requests. */
         ServiceDeskEmail: {
-            /** @description The desk's email address. Mail to it must reach Workflow: see webhookUrl */
+            /** @description The desk's email address. Mail to it must reach Workflow: see webhookUrl and mailbox */
             address?: string;
             /** @description New requests by email are of this type (without one, the desk only takes replies by email) */
             requestType?: components["schemas"]["RequestTypeRef"];
             senders: components["schemas"]["EmailSenders"];
-            /** @description Workflow receives email: the server's administrator set WFM_INBOUND_EMAIL_TOKEN */
+            /** @description Workflow receives email: the server's administrator set WFM_INBOUND_EMAIL_TOKEN or an IMAP mailbox */
             receiving: boolean;
-            /** @description Where a mail service posts the desk's email (the same for every desk) */
-            webhookUrl: string;
+            /** @description Where a mail service posts the desk's email (the same for every desk), when the webhook is on */
+            webhookUrl?: string;
+            /** @description The IMAP mailbox Workflow reads, when there is one: mail for the desk's address must reach it */
+            mailbox?: string;
         };
         /**
          * @description Who can raise requests by email: the desk's customers, or anyone (an unknown sender gets a customer account)

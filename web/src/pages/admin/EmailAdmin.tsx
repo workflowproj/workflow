@@ -105,8 +105,9 @@ export function EmailAdmin() {
   );
 }
 
-/** IncomingEmail: whether the server takes email for service desks, and where mail services send it. */
+/** IncomingEmail: whether the server takes email for service desks, by webhook or from a mailbox. */
 function IncomingEmail({ inbound: i }: { inbound: Schemas["IncomingEmailStatus"] }) {
+  const box = i.mailbox;
   return (
     <SettingsSection title="Incoming email" description="Email to service desks: each desk sets its own address in its help centre settings.">
       <dl className="grid gap-x-6 gap-y-3 p-4 text-sm sm:grid-cols-[12rem_1fr]">
@@ -114,16 +115,61 @@ function IncomingEmail({ inbound: i }: { inbound: Schemas["IncomingEmailStatus"]
         <dd className="flex flex-wrap items-center gap-2">
           {i.receiving ? <Badge tone="success">On</Badge> : <Badge tone="neutral">Off</Badge>}
           <span className="text-[13px] text-muted">
-            {i.receiving ? `${i.desks} desk${i.desks === 1 ? " has" : "s have"} an email address` : "WFM_INBOUND_EMAIL_TOKEN isn't set"}
+            {i.receiving ? `${i.desks} desk${i.desks === 1 ? " has" : "s have"} an email address` : "Neither WFM_INBOUND_EMAIL_TOKEN nor WFM_INBOUND_IMAP_HOST is set"}
           </span>
         </dd>
-        {i.receiving && (
+        {i.webhook && (
           <>
             <dt className="text-muted">Webhook</dt>
             <dd className="flex min-w-0 flex-col gap-1">
               <CopyField value={i.webhookUrl} />
               <span className="text-[13px] text-muted">Mail services post each email here, with the token as a bearer token or the password of basic authentication.</span>
             </dd>
+          </>
+        )}
+        {box && (
+          <>
+            <dt className="text-muted">Mailbox</dt>
+            <dd className="flex min-w-0 flex-col gap-1 text-[13px]">
+              <span>
+                <code className="font-mono">{box.username}</code> on{" "}
+                <code className="font-mono">
+                  {box.host}:{box.port}
+                </code>{" "}
+                <span className="text-muted">({box.tls === "none" ? "unencrypted" : box.tls === "tls" ? "TLS" : "STARTTLS"})</span>
+              </span>
+              <span className="text-muted">
+                Reads {box.folder} every {box.pollIntervalSeconds >= 60 ? `${Math.round(box.pollIntervalSeconds / 60)} min` : `${box.pollIntervalSeconds} s`}, then{" "}
+                {box.markRead ? "marks each email read" : `moves each email to ${box.processedFolder}`}.
+              </span>
+            </dd>
+            <dt className="text-muted">Last check</dt>
+            <dd className="flex min-w-0 flex-col gap-1 text-[13px]">
+              {!box.lastPollAt ? (
+                <span className="text-muted">Not yet</span>
+              ) : box.lastError ? (
+                <>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <Badge tone="danger">Failed</Badge>
+                    <span title={formatDateTime(box.lastPollAt)}>{relativeTime(box.lastPollAt)}</span>
+                  </span>
+                  <span className="break-words text-danger">{box.lastError}</span>
+                  {box.lastSuccessAt && <span className="text-muted">Last worked {relativeTime(box.lastSuccessAt)}</span>}
+                </>
+              ) : (
+                <span className="flex flex-wrap items-center gap-2">
+                  <Badge tone="success">OK</Badge>
+                  <span title={formatDateTime(box.lastPollAt)}>{relativeTime(box.lastPollAt)}</span>
+                  <span className="text-muted">
+                    {box.lastFetched ?? 0} new email{box.lastFetched === 1 ? "" : "s"}
+                  </span>
+                </span>
+              )}
+            </dd>
+          </>
+        )}
+        {i.receiving && (
+          <>
             <dt className="text-muted">Largest email</dt>
             <dd className="text-[13px]">
               {i.maxSizeMb} MB <span className="text-muted">(WFM_INBOUND_EMAIL_MAX_MB)</span>
@@ -148,8 +194,9 @@ function IncomingEmail({ inbound: i }: { inbound: Schemas["IncomingEmailStatus"]
       {!i.receiving && (
         <div className="px-4 pb-4">
           <Callout title="Take email for service desks">
-            Set <code>WFM_INBOUND_EMAIL_TOKEN</code> to a long random value and restart, then have a mail service (a Cloudflare Email Worker, SendGrid, Mailgun, Postmark or your own mail server)
-            post each email to <code>{i.webhookUrl}</code>. The Deployment guide has a recipe for each.
+            Either set <code>WFM_INBOUND_EMAIL_TOKEN</code> and have a mail service (a Cloudflare Email Worker, SendGrid, Mailgun, Postmark or your own mail server) post each email to{" "}
+            <code>{i.webhookUrl}</code>, or set <code>WFM_INBOUND_IMAP_HOST</code> and the other <code>WFM_INBOUND_IMAP_*</code> settings for Workflow to read a mailbox. Then restart.
+            The Deployment guide has the details.
           </Callout>
         </div>
       )}

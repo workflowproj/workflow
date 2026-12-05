@@ -5754,14 +5754,33 @@ components:
     IncomingEmailStatus:
       type: object
       description: Email to service desks
-      required: [receiving, webhookUrl, maxSizeMb, desks]
+      required: [receiving, webhook, webhookUrl, maxSizeMb, desks]
       properties:
-        receiving: { type: boolean, description: WFM_INBOUND_EMAIL_TOKEN is set }
+        receiving: { type: boolean, description: Email reaches the desks (by webhook or from a mailbox) }
+        webhook: { type: boolean, description: WFM_INBOUND_EMAIL_TOKEN is set }
         webhookUrl: { type: string }
+        mailbox: { $ref: '#/components/schemas/IncomingMailbox' }
         maxSizeMb: { type: integer }
         trustedAuthservId: { type: string, description: 'Whose Authentication-Results header is trusted (WFM_INBOUND_EMAIL_AUTHSERV_ID)' }
         desks: { type: integer, description: Service desks with an email address }
         lastReceivedAt: { type: string, format: date-time }
+    IncomingMailbox:
+      type: object
+      description: The IMAP mailbox the workers read (WFM_INBOUND_IMAP_*)
+      required: [host, port, tls, username, folder, markRead, pollIntervalSeconds]
+      properties:
+        host: { type: string }
+        port: { type: integer }
+        tls: { type: string, enum: [tls, starttls, none] }
+        username: { type: string, description: The password is never shown }
+        folder: { type: string }
+        processedFolder: { type: string, description: Where taken messages go (unless they are marked read) }
+        markRead: { type: boolean, description: Taken messages stay in the folder, marked as read }
+        pollIntervalSeconds: { type: integer }
+        lastPollAt: { type: string, format: date-time }
+        lastSuccessAt: { type: string, format: date-time }
+        lastError: { type: string, description: Why the last poll failed }
+        lastFetched: { type: integer, description: Messages the last poll took }
     EmailTestResult:
       type: object
       required: [to, transport]
@@ -6399,13 +6418,14 @@ components:
     ServiceDeskEmail:
       type: object
       description: Email to the desk. Emails to its address become requests, and replies to its emails are added to their requests.
-      required: [senders, receiving, webhookUrl]
+      required: [senders, receiving]
       properties:
-        address: { type: string, description: 'The desk''s email address. Mail to it must reach Workflow: see webhookUrl' }
+        address: { type: string, description: 'The desk''s email address. Mail to it must reach Workflow: see webhookUrl and mailbox' }
         requestType: { $ref: '#/components/schemas/RequestTypeRef', description: 'New requests by email are of this type (without one, the desk only takes replies by email)' }
         senders: { $ref: '#/components/schemas/EmailSenders' }
-        receiving: { type: boolean, description: 'Workflow receives email: the server''s administrator set WFM_INBOUND_EMAIL_TOKEN' }
-        webhookUrl: { type: string, description: Where a mail service posts the desk's email (the same for every desk) }
+        receiving: { type: boolean, description: 'Workflow receives email: the server''s administrator set WFM_INBOUND_EMAIL_TOKEN or an IMAP mailbox' }
+        webhookUrl: { type: string, description: 'Where a mail service posts the desk''s email (the same for every desk), when the webhook is on' }
+        mailbox: { type: string, description: 'The IMAP mailbox Workflow reads, when there is one: mail for the desk''s address must reach it' }
     EmailSenders:
       type: string
       enum: [customers, anyone]

@@ -91,8 +91,8 @@ everything else can go through the pooler (see [deployment.md](deployment.md#con
 
 Job kinds: `domain_event`, `scm_webhook`, `scm_writeback`, `scm_reconcile`, `scm_ensure_hook`,
 `scm_deployment` (the issues a completed deployment contains), `workflow_migrate`, `post_function`, `webhook_deliver`, `directory_sync`,
-`automation_schedule`, `maintenance`, `inbound_email` (an email to a service desk). Failed jobs retry with backoff. Periodic jobs: scheduled
-automation (every minute), maintenance (hourly: expired sessions, anonymising users deleted
+`automation_schedule`, `maintenance`, `inbound_email` (an email to a service desk), `inbound_email_poll` (reading the IMAP mailbox). Failed jobs retry with backoff. Periodic jobs: scheduled
+automation (every minute), the IMAP mailbox (when set, every `WFM_INBOUND_IMAP_POLL_INTERVAL`), maintenance (hourly: expired sessions, anonymising users deleted
 upstream after the retention period, pruning webhook payloads and old inbound email), SCM reconcile and directory
 sync on their configured intervals.
 

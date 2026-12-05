@@ -344,9 +344,12 @@ per cluster:
 ## Incoming email
 
 Service desks can take email ([service-desk.md](service-desk.md#email-to-the-desk)). Workflow
-doesn't run a mail server: a mail service receives the desks' mail and posts each message to
-the hooks endpoint, which stores it and answers `202`; a worker then turns it into a request
-or a reply.
+doesn't run a mail server. Either a mail service receives the desks' mail and posts each
+message to the hooks endpoint (below), or the workers read a mailbox over IMAP
+([From a mailbox](#from-a-mailbox-imap)). Either way each message is stored once and a worker
+then turns it into a request or a reply. Both can be on at once.
+
+### Through a mail service (webhook)
 
 1. Set `WFM_INBOUND_EMAIL_TOKEN` to a long random value (`openssl rand -hex 32`) in the
    Secret, and restart. Administration → Email → *Incoming email* then shows the webhook,
@@ -419,10 +422,37 @@ which Workflow routes by. To also match replies by `[KEY-1]` in the subject, set
 `Authentication-Results` (look at a received email's headers); only that server's DMARC verdict
 is trusted.
 
+### From a mailbox (IMAP)
+
+When the desks' mail already lands in a mailbox, the workers can read it: set
+`WFM_INBOUND_IMAP_HOST`, `WFM_INBOUND_IMAP_USERNAME` and `WFM_INBOUND_IMAP_PASSWORD` (in the
+Secret), and see [Configuration](configuration.md#email) for the rest. Every minute a worker
+signs in, takes up to 50 messages from `INBOX`, stores each one and only then moves it to
+`Workflow/Processed` (created if missing), or marks it read with
+`WFM_INBOUND_IMAP_MARK_READ=true`. A message stored just before a worker stopped is found again
+next time and not stored twice. Messages over `WFM_INBOUND_EMAIL_MAX_MB` are moved too, and
+listed as turned away. Administration → Email shows the last check and its error, if any (a
+wrong password, the server unreachable).
+
+One mailbox serves every desk: each email goes to the desk whose address it was sent to, so
+the desks' addresses can be aliases of the mailbox, or forward to it.
+
+- **Gmail and Google Workspace**: `imap.gmail.com`, with an app password (2-Step Verification
+  on); the mailbox's own address as the user name.
+- **Microsoft 365** only allows OAuth for IMAP, which Workflow doesn't support yet: use the
+  webhook route instead, with a mail flow rule or mailbox forward to one of the services above.
+- Other servers (Dovecot, Fastmail, …): their IMAP host and an app password where they offer
+  one.
+
+The workers need to reach the server: with NetworkPolicies on, add its port to
+`networkPolicy.egress.internet.ports` (e.g. `[443, 993]`) or an `extraRules` entry for it.
+
+### Replies
+
 The desks' own emails come from `WFM_SMTP_FROM` with the desk's address as `Reply-To`, so
 customers answer the desk. Sign outgoing mail for `WFM_SMTP_FROM`'s domain (SPF, DKIM) so it is
-delivered. The hooks pods need nothing beyond their usual database access: they only store the
-message.
+delivered. The hooks pods need nothing beyond their usual database access for the webhook: they
+only store the message.
 
 ## Scaling and availability
 
