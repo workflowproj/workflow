@@ -171,6 +171,19 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
     await page.getByRole("button", { name: "Release", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Release 1.0" }).getByText(/not done/)).toBeVisible();
     await audit(page, `release dialog (${theme})`);
+    // Bulk changes: the bar, the edit dialog and the summary afterwards.
+    await page.goto(`/issues?jql=${encodeURIComponent(`project = ${key} ORDER BY key ASC`)}`);
+    await page.getByRole("checkbox", { name: `Select ${story.key}`, exact: true }).click();
+    const bulkBar = page.getByRole("region", { name: "Bulk changes" });
+    await expect(bulkBar.getByText("1 issue selected")).toBeVisible();
+    await audit(page, `bulk bar (${theme})`);
+    await bulkBar.getByRole("button", { name: "Edit" }).click();
+    const bulkEdit = page.getByRole("dialog", { name: "Edit 1 issue" });
+    await bulkEdit.getByLabel("Add labels").fill("checked");
+    await audit(page, `bulk edit dialog (${theme})`);
+    await bulkEdit.getByRole("button", { name: "Edit 1 issue" }).click();
+    await expect(page.getByRole("dialog", { name: "Editing issues" }).getByRole("status")).toHaveText("Edited 1 issue.");
+    await audit(page, `bulk change summary (${theme})`);
     // The saved timeline's edit dialog.
     await page.goto(`/timeline?view=${timeline.id}`);
     await page.getByRole("button", { name: "Edit", exact: true }).click();

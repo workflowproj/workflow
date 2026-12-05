@@ -122,6 +122,10 @@ type Actor struct {
 	// Depth counts automation rules triggering further rules; RuleID is the rule acting.
 	Depth  int
 	RuleID *uuid.UUID
+	// Quiet marks changes that notify nobody (a bulk change with notifications turned off):
+	// no in-app or email notifications and no chat messages. Webhooks, automation rules and
+	// the service desk's customer emails still run.
+	Quiet bool
 	// PortalProject is the one project a portal actor acts in.
 	PortalProject *uuid.UUID
 

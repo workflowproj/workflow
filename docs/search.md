@@ -139,8 +139,71 @@ Save any query as a filter (Issues → Save). Shared filters are visible to ever
 owner (or an organisation admin) can change or delete them. Boards and scheduled automation
 rules use the same query language.
 
+## Change many issues at once
+
+Tick issues in the results to change them together: a click and a shift-click pick a range, `x`
+ticks the focused row, and the header checkbox ticks every loaded issue. Once every loaded issue
+is ticked, **Select all N matching** picks every issue the search matches, up to 1,000. The bar
+above the results then offers:
+
+- **Edit**: priority, assignee, due date, labels to add and labels to remove (each issue's other
+  labels stay), and, when every issue is in one project, its sprint and a fix version to add or
+  remove. Only what you change is changed.
+- **Change status**: moves each issue into a status by name, with the first transition its
+  workflow allows into it, so issues of different workflows can move together. Issues already in
+  that status are left alone. An optional comment is added to each issue moved; it also fills in a
+  transition screen that only asks for a comment.
+- **Delete**: deletes the issues with their sub-tasks. Deleting more than 50 asks you to type the
+  number first.
+
+The change runs in the background, one issue at a time, as you: each issue gets the same
+permission checks, validation, history ("Ada via bulk change") and events as changing it by hand,
+and webhooks and automation rules run as usual. An issue that can't be changed (you may not edit
+it, its workflow has no way into the status, a sub-task can't change sprint on its own, the
+transition needs a field) is skipped with the reason, and the rest carry on. A parent is changed
+before its sub-tasks, so sub-tasks follow their parent into a sprint.
+
+A progress window shows how far it has got, with **Stop** (the issues done so far stay done). You
+can close it: the change carries on, and the search page offers to show it again. When it
+finishes it lists the skipped issues and why. You have one bulk change running at a time, and the
+whole change is one entry in the audit log (`issue.bulk_change`).
+
+**Send notifications** is on by default: watchers and assignees hear about each change as usual.
+Admins of every project involved (or organisation admins) can turn it off for a clean-up nobody
+needs to hear about: no notifications, emails or chat messages. Webhooks, automation rules and
+help centre customers' emails still go out, and webhook payloads carry `"quiet": true` in `data`.
+
+## Export to CSV
+
+**Export CSV** above the results downloads every issue the search matches, in its order, as a
+spreadsheet: key, project, type, summary, status, status category, priority, assignee, reporter,
+labels, sprint, fix versions, story points, start date, due date, created, updated, resolved and
+parent. The file is UTF-8 with a byte order mark and CRLF line endings, so Excel opens it as is;
+lists are separated by `; `, times are RFC 3339 in UTC, and a value starting with `=`, `+`, `-` or
+`@` is prefixed with `'` so a spreadsheet doesn't run it as a formula.
+
+An export holds at most 10,000 issues (`WFM_EXPORT_MAX_ROWS`); narrow the search for more.
+
 ## API
 
 `GET /api/v1/search?jql=…&limit=50&offset=0` returns `{issues, total, limit, offset}`;
-`GET /api/v1/search/fields` returns the fields, operators and functions for autocomplete.
+`GET /api/v1/search/fields` returns the fields, operators and functions for autocomplete, and
+`limits` (the most issues an export or a bulk change can cover).
 A query error answers 400 with `position` (character offset) and a message.
+
+`GET /api/v1/search/export?jql=…` streams the CSV; a read-only token is enough. A query matching
+too many issues answers 422 `too_many` before anything is sent.
+
+`POST /api/v1/bulk-operations` starts a bulk change and answers 202 with it:
+
+```json
+{"action": "edit", "jql": "project = PLAT AND labels = old", "notify": true,
+ "edit": {"labelsAdd": ["new"], "labelsRemove": ["old"], "assigneeId": null}}
+```
+
+Give `issueKeys` or `jql`; `action` is `edit` (with `edit`; `null` clears a field), `transition`
+(with `transition: {status, comment}`) or `delete`. `GET /api/v1/bulk-operations/{id}` reports
+`status` (`running`, `done`, `cancelled`, `failed`), `total`, `processed`, `succeeded`, `skipped`
+and `problems` (`issueKey`, `code`, `message`); `POST …/cancel` stops it, and
+`GET /api/v1/bulk-operations` lists your last ten. A change covers at most 1,000 issues (422
+`too_many`); a second one while one is running answers 409 `bulk_in_progress`.

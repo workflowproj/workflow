@@ -112,6 +112,8 @@ func (a *App) handlers() []handler {
 		reg(5*time.Minute, func(ctx context.Context, _ jobs.AutomationSchedule) error { return a.Automation.RunScheduled(ctx) }),
 		reg(10*time.Minute, func(ctx context.Context, _ jobs.Maintenance) error { return a.maintenance(ctx) }),
 		reg(a.JiraImport.Budget+5*time.Minute, a.JiraImport.Work),
+		reg(a.Bulk.Budget+4*time.Minute, a.Bulk.Work),
+		reg(time.Minute, func(ctx context.Context, _ jobs.BulkRescue) error { return a.Bulk.Rescue(ctx) }),
 		reg(time.Minute, a.ServiceDesk.HandleEvent),
 		reg(5*time.Minute, func(ctx context.Context, _ jobs.SLACheck) error { return a.ServiceDesk.CheckBreaches(ctx) }),
 		reg(30*time.Minute, a.ServiceDesk.RecomputeProject),
@@ -145,6 +147,7 @@ func (a *App) periodicJobs() []*river.PeriodicJob {
 		every(time.Hour, jobs.Maintenance{}),
 		every(5*time.Minute, jobs.EmailDigests{}),
 		every(time.Minute, jobs.SLACheck{}),
+		every(time.Minute, jobs.BulkRescue{}),
 	}
 	if a.Cfg.SCMReconcileInterval > 0 {
 		out = append(out, every(a.Cfg.SCMReconcileInterval, jobs.SCMReconcile{}))
@@ -158,7 +161,7 @@ func (a *App) periodicJobs() []*river.PeriodicJob {
 }
 
 // maintenance purges expired sessions and OAuth tokens, anonymises users deleted upstream after
-// the retention period and prunes processed webhook payloads.
+// the retention period and prunes processed webhook payloads and old bulk changes.
 func (a *App) maintenance(ctx context.Context) error {
 	q := dbq.New(a.Pool)
 	if n, err := q.DeleteExpiredSessions(ctx); err != nil {
@@ -187,6 +190,9 @@ func (a *App) maintenance(ctx context.Context) error {
 		return err
 	}
 	if err := a.Local.Prune(ctx); err != nil {
+		return err
+	}
+	if err := a.Bulk.Prune(ctx); err != nil {
 		return err
 	}
 	_, err := a.Automation.PruneChatDeliveries(ctx, time.Now().AddDate(0, 0, -30))

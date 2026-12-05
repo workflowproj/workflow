@@ -22,6 +22,12 @@ and people who work in the project get the normal kinds above instead of *My req
 Nobody is notified about their own changes. Creating an issue, commenting on it or being
 assigned to it makes you a watcher; anyone can watch or stop watching an issue from its page.
 
+A [bulk change](search.md#change-many-issues-at-once) notifies people for each issue it changes,
+as changing them one by one would. Project or organisation admins can turn **Send
+notifications** off for one: then nobody gets in-app notifications, emails or chat messages
+about it. Webhooks, automation rules and help centre customers' emails are unaffected, and
+webhook payloads carry `"quiet": true` in `data`.
+
 ## Email notifications
 
 Everyone chooses in **Profile → Email notifications**:

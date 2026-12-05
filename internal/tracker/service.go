@@ -294,6 +294,9 @@ func (s *Service) emit(ctx context.Context, tx pgx.Tx, actor *authz.Actor, p dbq
 	if data == nil {
 		data = map[string]any{}
 	}
+	if actor.Quiet {
+		data["quiet"] = true // nobody is notified (see authz.Actor.Quiet)
+	}
 	if s.OnEvent != nil && IsServiceProject(p) {
 		if err := s.OnEvent(ctx, tx, actor, p, issue, event, data); err != nil {
 			return err

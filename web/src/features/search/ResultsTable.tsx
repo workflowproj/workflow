@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, SearchX } from "lucide-react";
@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import { formatDateTime, relativeTime } from "@/lib/format";
 import { issueQuery } from "@/features/issues/issue-api";
 import { currentSort } from "./jql";
+import { isSelected, pageState, type Selection, type SelectionAction } from "./selection";
 
 type Column = { id: string; label: string; sort: string; desc?: boolean; className?: string; srOnly?: boolean };
 
@@ -40,9 +41,14 @@ const COLUMNS: Column[] = [
 const norm = (s: string) => s.toLowerCase().replace(/[\s_-]/g, "");
 const sortAliases: Record<string, string> = { issuetype: "type", issuekey: "key", points: "storypoints", updateddate: "updated" };
 
+/** What a table with checkboxes needs: the selection, and a way to change it. */
+export type Selectable = { selection: Selection; onSelect: (a: SelectionAction) => void };
+
 /**
  * ResultsTable lists search results. Clicking a column header re-sorts (the navigator rewrites
- * ORDER BY); clicking a row, or Enter on a focused row, opens the issue.
+ * ORDER BY); clicking a row, or Enter on a focused row, opens the issue. With `selectable`, a
+ * checkbox column picks issues for a bulk change: shift-click picks a range, and `x` ticks the
+ * focused row.
  */
 export function ResultsTable({
   jql,
@@ -56,6 +62,7 @@ export function ResultsTable({
   onSort,
   onLoadMore,
   dimmed,
+  selectable,
 }: {
   jql: string;
   issues: Issue[];
@@ -68,8 +75,10 @@ export function ResultsTable({
   onSort: (field: string, defaultDesc: boolean) => void;
   onLoadMore: () => void;
   dimmed?: boolean;
+  selectable?: Selectable;
 }) {
   const sort = currentSort(jql);
+  const loaded = issues.map((i) => i.key);
   const sortField = sort ? (sortAliases[norm(sort.field)] ?? norm(sort.field)) : undefined;
   return (
     <div className="@container overflow-hidden rounded-lg border border-line bg-surface">
@@ -77,6 +86,11 @@ export function ResultsTable({
         <table className="w-full table-fixed border-collapse text-sm">
           <thead>
             <tr className="border-b border-line bg-surface-2/50">
+              {selectable && (
+                <th scope="col" className="w-10 px-3 py-0 text-left">
+                  <HeaderCheckbox state={pageState(selectable.selection, loaded)} onChange={(on) => selectable.onSelect({ type: "page", loaded, on })} />
+                </th>
+              )}
               {COLUMNS.map((c) => {
                 const active = sortField === norm(c.sort);
                 return (
@@ -102,8 +116,17 @@ export function ResultsTable({
           </thead>
           <tbody className={cn("transition-opacity", dimmed && "opacity-60")}>
             {loading && issues.length === 0
-              ? Array.from({ length: 8 }, (_, i) => <SkeletonRow key={i} />)
-              : issues.map((issue) => <Row key={issue.id} issue={issue} selected={issue.key === selectedKey} onOpen={onOpen} />)}
+              ? Array.from({ length: 8 }, (_, i) => <SkeletonRow key={i} checkbox={!!selectable} />)
+              : issues.map((issue) => (
+                  <Row
+                    key={issue.id}
+                    issue={issue}
+                    selected={issue.key === selectedKey}
+                    onOpen={onOpen}
+                    picked={selectable ? isSelected(selectable.selection, issue.key) : undefined}
+                    onPick={selectable && ((range) => selectable.onSelect({ type: range ? "range" : "toggle", key: issue.key, loaded }))}
+                  />
+                ))}
           </tbody>
         </table>
       </div>
@@ -138,7 +161,37 @@ export function ResultsTable({
   );
 }
 
-function Row({ issue, selected, onOpen }: { issue: Issue; selected: boolean; onOpen: (key: string) => void }) {
+/** HeaderCheckbox ticks every loaded issue, or none; it shows a dash when only some are ticked. */
+function HeaderCheckbox({ state, onChange }: { state: "all" | "some" | "none"; onChange: (on: boolean) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = state === "some";
+  }, [state]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      aria-label="Select all loaded issues"
+      checked={state === "all"}
+      onChange={() => onChange(state !== "all")}
+      className="size-4 cursor-pointer rounded border-line-strong align-middle accent-accent"
+    />
+  );
+}
+
+function Row({
+  issue,
+  selected,
+  onOpen,
+  picked,
+  onPick,
+}: {
+  issue: Issue;
+  selected: boolean;
+  onOpen: (key: string) => void;
+  picked?: boolean;
+  onPick?: (range: boolean) => void;
+}) {
   const done = issue.status.category === "done";
   const qc = useQueryClient();
   // Warm the drawer's data when the pointer rests on a row.
@@ -159,13 +212,31 @@ function Row({ issue, selected, onOpen }: { issue: Issue; selected: boolean; onO
         } else if (e.key === "ArrowUp" || e.key === "k") {
           e.preventDefault();
           (row.previousElementSibling as HTMLElement | null)?.focus();
+        } else if (e.key === "x" && onPick && !e.metaKey && !e.ctrlKey && !e.altKey) {
+          e.preventDefault();
+          onPick(e.shiftKey);
         }
       }}
       className={cn(
         "cursor-pointer border-b border-line last:border-b-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
-        selected ? "bg-accent-soft" : "hover:bg-surface-2",
+        selected ? "bg-accent-soft" : picked ? "bg-accent-soft/50" : "hover:bg-surface-2",
       )}
     >
+      {onPick && (
+        // The whole cell ticks the box, so a near miss doesn't open the issue.
+        <td className="w-10 p-0" onClick={(e) => e.stopPropagation()}>
+          <label className="flex h-full cursor-pointer items-center px-3 py-2.5">
+            <input
+              type="checkbox"
+              aria-label={`Select ${issue.key}`}
+              checked={!!picked}
+              onChange={() => {}}
+              onClick={(e) => onPick(e.shiftKey)}
+              className="size-4 cursor-pointer rounded border-line-strong accent-accent"
+            />
+          </label>
+        </td>
+      )}
       <td className={cn("px-3 py-2", cell.type)}>
         <IssueTypeIcon type={issue.type} />
       </td>
@@ -225,9 +296,10 @@ function Row({ issue, selected, onOpen }: { issue: Issue; selected: boolean; onO
   );
 }
 
-function SkeletonRow() {
+function SkeletonRow({ checkbox }: { checkbox: boolean }) {
   return (
     <tr className="border-b border-line last:border-b-0">
+      {checkbox && <td className="w-10 px-3 py-3" />}
       {COLUMNS.map((c) => (
         <td key={c.id} className={cn("px-3 py-3", c.className)}>
           <div className={cn("h-3 animate-pulse rounded bg-surface-3", c.id === "summary" ? "w-3/4" : c.id === "type" ? "size-4" : "w-2/3")} />

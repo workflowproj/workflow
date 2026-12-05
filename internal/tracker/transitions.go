@@ -497,10 +497,13 @@ func (s *Service) transitionTx(ctx context.Context, tx pgx.Tx, q *dbq.Queries, a
 	}
 	if s.Jobs != nil {
 		for _, pf := range t.PostFunctions {
-			if pf.Notify == "" && pf.Webhook == "" {
+			if (pf.Notify == "" || actor.Quiet) && pf.Webhook == "" {
 				continue
 			}
 			args := jobs.PostFunction{IssueID: i.ID, ActorID: actor.UserID(), Transition: t.Name, FromStatus: fromSt.Name, ToStatus: toSt.Name, Notify: pf.Notify, Webhook: pf.Webhook}
+			if actor.Quiet {
+				args.Notify = ""
+			}
 			if _, err := s.Jobs.InsertTx(ctx, tx, args, nil); err != nil {
 				return i, err
 			}
@@ -723,6 +726,34 @@ func (s *Service) TransitionToStatus(ctx context.Context, actor *authz.Actor, is
 	return s.runNamedTransition(ctx, actor, issueID, "", func(at AvailableTransition) bool {
 		return strings.EqualFold(at.To.Name, statusName)
 	}, comment)
+}
+
+// TransitionInto moves an issue into the named status with the first available transition that
+// goes there (bulk changes, where issues of several workflows share status names). An issue
+// already in that status is left alone (false); otherwise the error says why it can't move.
+func (s *Service) TransitionInto(ctx context.Context, actor *authz.Actor, issueID uuid.UUID, statusName, comment string) (bool, error) {
+	i, err := s.Q.GetIssue(ctx, issueID)
+	if err != nil {
+		return false, apperr.NotFound("issue")
+	}
+	cur, err := statusInfo(ctx, s.Q, i.StatusID)
+	if err != nil {
+		return false, err
+	}
+	if strings.EqualFold(cur.Name, statusName) {
+		return false, nil
+	}
+	ran, err := s.TransitionToStatus(ctx, actor, issueID, statusName, comment)
+	if err != nil || ran {
+		return ran, err
+	}
+	// Moved meanwhile into the status by someone else: nothing to do.
+	if now, err := s.Q.GetIssue(ctx, issueID); err == nil {
+		if st, err := statusInfo(ctx, s.Q, now.StatusID); err == nil && strings.EqualFold(st.Name, statusName) {
+			return false, nil
+		}
+	}
+	return false, apperr.Unprocessable("transition_not_available", "no transition from %s to %s is available to you", cur.Name, statusName)
 }
 
 // TransitionFromStatus is TransitionToStatus for an issue that must still be in status from

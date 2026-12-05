@@ -76,6 +76,16 @@ func (s *Service) Search(ctx context.Context, actor *authz.Actor, jql string, li
 	})
 }
 
+// SearchIDs runs JQL over the projects the actor can browse and returns the matching issue ids
+// in the query's order (newest first by default), at most limit of them, with the total count.
+func (s *Service) SearchIDs(ctx context.Context, actor *authz.Actor, jql string, limit int) ([]uuid.UUID, int, error) {
+	projects, err := s.BrowsableProjectIDs(ctx, actor)
+	if err != nil {
+		return nil, 0, err
+	}
+	return s.searchIDs(ctx, actor, projects, SearchQuery{JQL: jql, DefaultOrder: []search.Order{{Field: "created", Desc: true}}, Limit: limit})
+}
+
 // SearchIn runs JQL over the given projects (callers decide which projects are visible).
 func (s *Service) SearchIn(ctx context.Context, actor *authz.Actor, projectIDs []uuid.UUID, jql string, limit int) ([]dbq.Issue, int, error) {
 	return s.runSearch(ctx, actor, projectIDs, SearchQuery{JQL: jql, DefaultOrder: []search.Order{{Field: "updated", Desc: true}}, Limit: limit})
@@ -136,6 +146,32 @@ func (s *Service) runSearch(ctx context.Context, actor *authz.Actor, projectIDs 
 	if len(projectIDs) == 0 {
 		return []dbq.Issue{}, 0, nil
 	}
+	ids, total, err := s.searchIDs(ctx, actor, projectIDs, sq)
+	if err != nil {
+		return nil, 0, err
+	}
+	issues, err := s.Q.GetIssuesByIDs(ctx, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	byID := make(map[uuid.UUID]dbq.Issue, len(issues))
+	for _, i := range issues {
+		byID[i.ID] = i
+	}
+	ordered := make([]dbq.Issue, 0, len(ids))
+	for _, id := range ids {
+		if i, ok := byID[id]; ok {
+			ordered = append(ordered, i)
+		}
+	}
+	return ordered, total, nil
+}
+
+// searchIDs is the ids page and total count of a search.
+func (s *Service) searchIDs(ctx context.Context, actor *authz.Actor, projectIDs []uuid.UUID, sq SearchQuery) ([]uuid.UUID, int, error) {
+	if len(projectIDs) == 0 {
+		return []uuid.UUID{}, 0, nil
+	}
 	where, orderBy, args, err := s.compileWhere(ctx, s.Q, actor, projectIDs, sq.JQL, sq.ExtraArgs, sq.DefaultOrder)
 	if err != nil {
 		return nil, 0, err
@@ -155,24 +191,7 @@ func (s *Service) runSearch(ctx context.Context, actor *authz.Actor, projectIDs 
 		return nil, 0, fmt.Errorf("search: %w", err)
 	}
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	if err != nil {
-		return nil, 0, err
-	}
-	issues, err := s.Q.GetIssuesByIDs(ctx, ids)
-	if err != nil {
-		return nil, 0, err
-	}
-	byID := make(map[uuid.UUID]dbq.Issue, len(issues))
-	for _, i := range issues {
-		byID[i.ID] = i
-	}
-	ordered := make([]dbq.Issue, 0, len(ids))
-	for _, id := range ids {
-		if i, ok := byID[id]; ok {
-			ordered = append(ordered, i)
-		}
-	}
-	return ordered, total, nil
+	return ids, total, err
 }
 
 // ---------------------------------------------------------------------------

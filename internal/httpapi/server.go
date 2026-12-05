@@ -27,6 +27,7 @@ import (
 	"github.com/workflowproj/workflow/internal/apperr"
 	"github.com/workflowproj/workflow/internal/authz"
 	"github.com/workflowproj/workflow/internal/automation"
+	"github.com/workflowproj/workflow/internal/bulk"
 	"github.com/workflowproj/workflow/internal/config"
 	"github.com/workflowproj/workflow/internal/db"
 	"github.com/workflowproj/workflow/internal/db/dbq"
@@ -63,6 +64,7 @@ type Server struct {
 	Notify     *notify.Service
 	Local      *local.Service
 	JiraImport *jiraimport.Service
+	Bulk       *bulk.Service
 	// OAuth is the authorisation server for AI assistants connecting to /mcp.
 	OAuth *oauth.Server
 	// ServiceDesk serves service projects' settings, queues and requests, and the customer portal.
@@ -209,6 +211,7 @@ func (s *Server) WebHandler(ui http.Handler) http.Handler {
 	})
 	api.HandlerWithOptions(strict, api.StdHTTPServerOptions{BaseURL: "/api/v1", BaseRouter: mux, ErrorHandlerFunc: badRequest(s.Log)})
 	mux.HandleFunc("GET /api/v1/events", s.streamEvents)
+	mux.HandleFunc("GET /api/v1/search/export", s.exportSearch)
 	mux.HandleFunc("GET /api/v1/openapi.yaml", s.openAPI)
 	mux.HandleFunc("GET /api/v1/dev/mailbox", s.devMailbox)
 	mux.HandleFunc("GET /api/v1/openapi.json", s.openAPI)
