@@ -85,9 +85,12 @@ test("service desk email: a request by email and a reply to the desk's email", a
   await expect(page.getByRole("heading", { name: `Projector in room ${run} is dead` })).toBeVisible();
 
   // The settings list what became of each email.
-  await page.goto(`/projects/${key}/settings/portal`);
+  // The out-of-office answer may still be queued when the page loads: load it until all three show.
   const recent = page.getByRole("table", { name: "The last 50 emails to the desk" });
-  await expect(recent.getByRole("row")).toHaveCount(4, { timeout: 30_000 });
+  await expect(async () => {
+    await page.goto(`/projects/${key}/settings/portal`);
+    await expect(recent.getByRole("row")).toHaveCount(4, { timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
   await expect(recent.getByRole("row", { name: /Out of office/ })).toContainText("Ignored");
   await expect(recent.getByRole("row", { name: /Re: \[/ })).toContainText(`Reply on ${key}-1`);
   await expect(recent.getByRole("row", { name: /Fwd: Projector/ })).toContainText(`Request ${key}-1`);

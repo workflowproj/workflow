@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"mime/multipart"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -144,6 +145,16 @@ func TestInboundEmailWebhook(t *testing.T) {
 	eq(t, post(sg, "Content-Type", sgType, "Authorization", basic).Status, 202, "SendGrid")
 	mg, mgType := form(map[string]string{"body-mime": string(email{from: "a@customer.test", subject: "Mailgun", body: "x", messageID: "mg@customer.test"}.raw()), "recipient": "help@desk.test"})
 	eq(t, post(mg, "Content-Type", mgType, "Authorization", basic).Status, 202, "Mailgun")
+	// The message as a file, and a URL-encoded form.
+	var fileBuf bytes.Buffer
+	fw := multipart.NewWriter(&fileBuf)
+	part, _ := fw.CreateFormFile("email", "message.eml")
+	_, _ = part.Write(email{from: "a@customer.test", subject: "File", body: "x", messageID: "file@customer.test"}.raw())
+	_ = fw.WriteField("recipient", "help@desk.test")
+	_ = fw.Close()
+	eq(t, post(fileBuf.Bytes(), "Content-Type", fw.FormDataContentType(), "Authorization", basic).Status, 202, "the message as a file")
+	encoded := url.Values{"body-mime": {string(email{from: "a@customer.test", subject: "Encoded", body: "x", messageID: "encoded@customer.test"}.raw())}}.Encode()
+	eq(t, post([]byte(encoded), "Content-Type", "application/x-www-form-urlencoded", "Authorization", basic).Status, 202, "a URL-encoded form")
 	pm, _ := json.Marshal(map[string]string{"RawEmail": string(email{from: "a@customer.test", subject: "Postmark", body: "x", messageID: "pm@customer.test"}.raw()), "OriginalRecipient": "help@desk.test"})
 	eq(t, post(pm, "Content-Type", "application/json", "Authorization", basic).Status, 202, "Postmark")
 	bad, badType := form(map[string]string{"text": "no raw message"})
@@ -152,11 +163,12 @@ func TestInboundEmailWebhook(t *testing.T) {
 	eq(t, post([]byte("<p>hi</p>"), "Content-Type", "text/html", "Authorization", basic).Status, 415, "not a message")
 	big := email{from: "a@customer.test", subject: "Big", body: strings.Repeat("x", 1100<<10)}
 	eq(t, post(big.raw(), "Content-Type", "message/rfc822", "Authorization", basic).Status, 413, "over WFM_INBOUND_EMAIL_MAX_MB")
-	eq(t, e.inboundCount(), 4, "four stored")
+	eq(t, post([]byte("--x\r\nbroken"), "Content-Type", "multipart/form-data; boundary=x", "Authorization", basic).Status, 400, "a broken form")
+	eq(t, e.inboundCount(), 6, "six stored")
 
 	// No desk has the address: each is rejected, with the reason.
 	e.DrainJobs()
-	for _, id := range []string{"first@customer.test", "sg@customer.test", "mg@customer.test", "pm@customer.test"} {
+	for _, id := range []string{"first@customer.test", "sg@customer.test", "mg@customer.test", "file@customer.test", "encoded@customer.test", "pm@customer.test"} {
 		eq(t, e.inboundOutcome(id), "rejected: No service desk has the address it was sent to.", id)
 	}
 	// Unreadable mail is kept as rejected, so the attempt shows.
