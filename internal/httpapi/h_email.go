@@ -85,9 +85,14 @@ func (s *Server) AdminGetEmailStatus(ctx context.Context, _ api.AdminGetEmailSta
 		return nil, err
 	}
 	c := s.Cfg.SMTP
+	inbound, err := s.ServiceDesk.IncomingStatus(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := api.AdminGetEmailStatus200JSONResponse{
 		Transport: api.EmailTransport(s.Notify.Transport()), From: c.From, PublicUrl: s.Cfg.PublicURL,
 		UnsubscribeUrl: s.Cfg.HooksPublicURL + notify.UnsubscribePath, BatchWindowSeconds: int(s.Cfg.EmailBatchWindow.Seconds()),
+		Inbound: inbound,
 	}
 	if c.Host != "" {
 		tls := api.EmailStatusTls(c.TLS)

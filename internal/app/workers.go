@@ -113,6 +113,7 @@ func (a *App) handlers() []handler {
 		reg(10*time.Minute, func(ctx context.Context, _ jobs.Maintenance) error { return a.maintenance(ctx) }),
 		reg(a.JiraImport.Budget+5*time.Minute, a.JiraImport.Work),
 		reg(time.Minute, a.ServiceDesk.HandleEvent),
+		reg(2*time.Minute, a.ServiceDesk.ProcessEmail),
 		reg(5*time.Minute, func(ctx context.Context, _ jobs.SLACheck) error { return a.ServiceDesk.CheckBreaches(ctx) }),
 		reg(30*time.Minute, a.ServiceDesk.RecomputeProject),
 	}
@@ -158,7 +159,7 @@ func (a *App) periodicJobs() []*river.PeriodicJob {
 }
 
 // maintenance purges expired sessions and OAuth tokens, anonymises users deleted upstream after
-// the retention period and prunes processed webhook payloads.
+// the retention period and prunes processed webhook payloads and old inbound email.
 func (a *App) maintenance(ctx context.Context) error {
 	q := dbq.New(a.Pool)
 	if n, err := q.DeleteExpiredSessions(ctx); err != nil {
@@ -187,6 +188,9 @@ func (a *App) maintenance(ctx context.Context) error {
 		return err
 	}
 	if err := a.Local.Prune(ctx); err != nil {
+		return err
+	}
+	if err := a.ServiceDesk.PruneEmail(ctx); err != nil {
 		return err
 	}
 	_, err := a.Automation.PruneChatDeliveries(ctx, time.Now().AddDate(0, 0, -30))

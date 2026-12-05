@@ -230,7 +230,8 @@ func (s *Server) WebHandler(ui http.Handler) http.Handler {
 	return s.common(s.clientAddress(s.authenticate(mux)))
 }
 
-// HooksHandler serves the internet-facing endpoints: Git webhooks, SCIM and email unsubscribe.
+// HooksHandler serves the internet-facing endpoints: Git webhooks, SCIM, email unsubscribe and
+// email to service desks.
 func (s *Server) HooksHandler(scimHandler interface {
 	Routes(*http.ServeMux, string)
 }) http.Handler {
@@ -240,6 +241,8 @@ func (s *Server) HooksHandler(scimHandler interface {
 	// One-click unsubscribe from notification emails (RFC 8058): mail providers POST here.
 	mux.HandleFunc("GET "+notify.UnsubscribePath, s.Notify.HandleUnsubscribe)
 	mux.HandleFunc("POST "+notify.UnsubscribePath, s.Notify.HandleUnsubscribe)
+	// Email to service desks, posted by a mail service.
+	mux.HandleFunc("POST "+servicedesk.InboundEmailPath, s.receiveEmail)
 	if scimHandler != nil {
 		scimHandler.Routes(mux, "/scim/v2")
 	}

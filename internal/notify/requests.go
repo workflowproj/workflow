@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/workflowproj/workflow/internal/db/dbq"
+	"github.com/workflowproj/workflow/internal/inbound"
 	"github.com/workflowproj/workflow/internal/mail"
 )
 
@@ -27,6 +28,9 @@ type RequestUpdate struct {
 	Actor, What, Excerpt string
 	Button               string
 	Reason               string
+	// ReplyTo is the desk's email address, when it receives email: the email can be answered,
+	// and the answer is added to the request.
+	ReplyTo string
 }
 
 // PortalManageURL is where portal users change their email notifications.
@@ -66,9 +70,17 @@ func (s *Service) SendRequestUpdate(ctx context.Context, tx pgx.Tx, q *dbq.Queri
 	}
 	unsub := s.UnsubscribeURL(userID, "kinds:"+u.Kind)
 	e.Unsub = &Link{Label: stopLabel([]string{u.Kind}), URL: unsub}
+	if u.ReplyTo != "" {
+		e.ReplyAbove = inbound.ReplyMarker
+	}
 	msg, err := s.message(r.user.Email, e, unsub, s.threadID(issueID))
 	if err != nil {
 		return false, err
+	}
+	if u.ReplyTo != "" {
+		msg.Headers["Reply-To"] = u.ReplyTo
+		msg.Headers["Message-ID"] = s.ReplyMessageID(issueID, userID)
+		msg.Headers[inbound.LoopHeader] = u.Key
 	}
 	return true, mail.Queue(ctx, s.Jobs, tx, msg)
 }

@@ -246,6 +246,17 @@ func (ServiceDeskEvent) Kind() string { return "service_desk_event" }
 
 func (ServiceDeskEvent) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 8} }
 
+// InboundEmail turns an email received by a service desk into a request or a reply.
+type InboundEmail struct {
+	ID int64 `json:"id"`
+}
+
+func (InboundEmail) Kind() string { return "inbound_email" }
+
+func (InboundEmail) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: 6, UniqueOpts: river.UniqueOpts{ByArgs: true}}
+}
+
 // SLACheck marks SLA clocks that went past their goal and raises sla.breached (periodic).
 type SLACheck struct{}
 

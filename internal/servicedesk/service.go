@@ -94,10 +94,14 @@ func (s *Service) deskView(ctx context.Context, p dbq.Project, d dbq.ServiceDesk
 	if err != nil {
 		return api.ServiceDesk{}, err
 	}
+	email, err := s.emailSettings(ctx, d)
+	if err != nil {
+		return api.ServiceDesk{}, err
+	}
 	return api.ServiceDesk{
 		ProjectKey: p.Key, PortalName: d.PortalName, PortalDescription: d.PortalDescription,
 		PortalAccess: api.PortalAccess(d.PortalAccess), SelfSignup: d.SelfSignup, PortalUrl: s.PortalURL(p),
-		CustomerCount: int(n), OpenProject: p.OpenRoleID != nil, ReleaseNotesProjects: notes,
+		CustomerCount: int(n), OpenProject: p.OpenRoleID != nil, ReleaseNotesProjects: notes, Email: email,
 	}, nil
 }
 
@@ -134,18 +138,32 @@ func (s *Service) UpdateDesk(ctx context.Context, actor *authz.Actor, ref string
 	if in.SelfSignup != nil {
 		params.SelfSignup = *in.SelfSignup
 	}
+	email, err := s.emailPatch(ctx, p, d, in)
+	if err != nil {
+		return api.ServiceDesk{}, err
+	}
+	// The email settings first: another desk taking the address meanwhile then changes nothing.
+	if _, err = s.Q.UpdateServiceDeskEmail(ctx, email); err != nil {
+		if db.IsUniqueViolation(err) {
+			return api.ServiceDesk{}, apperr.Conflict("email_address_taken", "%s is another service desk's address", *email.EmailAddress)
+		}
+		return api.ServiceDesk{}, err
+	}
 	if in.ReleaseNotesProjectKeys != nil {
 		if err := s.setReleaseNotesProjects(ctx, actor, p, *in.ReleaseNotesProjectKeys); err != nil {
 			return api.ServiceDesk{}, err
 		}
 	}
-	d, err = s.Q.UpdateServiceDesk(ctx, params)
-	if err != nil {
+	if d, err = s.Q.UpdateServiceDesk(ctx, params); err != nil {
 		return api.ServiceDesk{}, err
 	}
 	audit := map[string]any{"portalName": d.PortalName, "portalAccess": d.PortalAccess, "selfSignup": d.SelfSignup}
 	if in.ReleaseNotesProjectKeys != nil {
 		audit["releaseNotesProjects"] = *in.ReleaseNotesProjectKeys
+	}
+	if in.EmailAddress != nil || in.EmailRequestTypeId != nil || in.EmailSenders != nil {
+		audit["emailAddress"], audit["emailSenders"] = d.EmailAddress, d.EmailSenders
+		audit["emailRequestTypeId"] = d.EmailRequestTypeID
 	}
 	tracker.Audit(ctx, s.Q, actor, "service_desk.update", "project", p.ID.String(), &p.ID, audit)
 	return s.deskView(ctx, p, d)

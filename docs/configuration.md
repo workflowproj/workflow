@@ -142,6 +142,15 @@ causes it and retried on failure.
 | `WFM_SMTP_FROM` | `Workflow <workflow@localhost>` | sender address; its display name also signs notification emails |
 | `WFM_EMAIL_BATCH_WINDOW` | `2m` | immediate notification emails wait this long so several changes to one issue arrive as one email ([Notifications](notifications.md)) |
 
+Email to service desks ([Service desk](service-desk.md#email-to-the-desk), set up in
+[Deployment](deployment.md#incoming-email)):
+
+| Variable | Default | |
+|---|---|---|
+| `WFM_INBOUND_EMAIL_TOKEN` | — | turns it on: mail services post each email to `WFM_HOOKS_PUBLIC_URL/hooks/email/inbound` with this token, as a bearer token or the password of basic authentication. At least 24 characters; keep it in the Secret |
+| `WFM_INBOUND_EMAIL_MAX_MB` | `40` | larger emails are refused (`413`), so the mail service bounces them |
+| `WFM_INBOUND_EMAIL_AUTHSERV_ID` | — | your mail server's name in the `Authentication-Results` header it adds (e.g. `mx.google.com`). Set, a reply is also matched by `[KEY-1]` in its subject when that server says the sender passed DMARC |
+
 ## Slack and Mattermost
 
 See [chat.md](chat.md). Channel notifications need no configuration; these enable the `/wfm` command.

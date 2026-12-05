@@ -81,6 +81,12 @@ func (s *Service) HandleEvent(ctx context.Context, ev jobs.ServiceDeskEvent) err
 			Kind: "requests", Key: key, Summary: i.Summary, Status: st[0].Name, StatusCategory: st[0].Category,
 			Portal: d.PortalName, URL: s.RequestURL(key),
 		}}
+		// When the desk takes email, its emails can be answered: the answer is added to the request.
+		reply := "Reply in the help centre."
+		if s.Cfg.InboundEmail.Configured() && d.EmailAddress != nil {
+			m.base.ReplyTo = *d.EmailAddress
+			reply = "Reply to this email or in the help centre."
+		}
 		actor := ""
 		if ev.ActorID != nil {
 			if u, err := q.GetUser(ctx, *ev.ActorID); err == nil {
@@ -119,14 +125,14 @@ func (s *Service) HandleEvent(ctx context.Context, ev jobs.ServiceDeskEvent) err
 			switch {
 			case strings.EqualFold(to, statusWaitingForCustomer):
 				u.Headline = key + " needs your reply"
-				u.Intro = []string{"We need more information from you to go on. Reply in the help centre."}
+				u.Intro = []string{"We need more information from you to go on. " + reply}
 				u.Button = "Reply"
 			case fmt.Sprint(data["toCategory"]) == "done" && fmt.Sprint(data["fromCategory"]) != "done":
 				u.Headline = key + " is " + strings.ToLower(to)
 				if i.Resolution != nil && *i.Resolution != "Done" {
 					u.Intro = []string{"Resolution: " + *i.Resolution + "."}
 				} else {
-					u.Intro = []string{"We think this is sorted. If it isn't, reply in the help centre."}
+					u.Intro = []string{"We think this is sorted. If it isn't, " + strings.ToLower(reply[:1]) + reply[1:]}
 				}
 			case replied:
 				u.Headline = who + " replied on " + key

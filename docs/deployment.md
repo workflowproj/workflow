@@ -285,9 +285,10 @@ created its tables, then starts processing jobs.
 
 ## Traffic
 
-Only `hooks` faces the internet, and it serves nothing but webhook deliveries, SCIM and the
+Only `hooks` faces the internet, and it serves nothing but webhook deliveries, SCIM, the
 signed one-click unsubscribe links of notification emails (`/hooks/email/unsubscribe`, which
-mail providers call from the internet). The UI, the API and OIDC sign-in are on `web` behind an
+mail providers call from the internet) and, when it is set up, email to service desks
+(`/hooks/email/inbound`, see [Incoming email](#incoming-email)). The UI, the API and OIDC sign-in are on `web` behind an
 internal entry point. Set `WFM_PUBLIC_URL` to the internal URL and `WFM_HOOKS_PUBLIC_URL` to the
 public one: webhook URLs shown to admins, the SCIM base URL and unsubscribe links use the latter.
 
@@ -330,12 +331,98 @@ With `networkPolicy.enabled` (default) the chart renders:
 
 HTTPS egress is `0.0.0.0/0` on 443 except the instance metadata endpoint; add rules with
 `networkPolicy.egress.extraRules` (OTLP collector, a self-hosted GitLab on another port, EKS Pod
-Identity's agent at `169.254.170.23:80`). Ingress peers per cluster:
+Identity's agent at `169.254.170.23:80`). Outgoing email needs its SMTP port too: workers send
+it, so with `WFM_SMTP_HOST` set add the port to `networkPolicy.egress.internet.ports` (e.g.
+`[443, 587]`, or 465 for implicit TLS), or an `extraRules` entry for your relay. Ingress peers
+per cluster:
 
 - k3s: Traefik pods in `kube-system` (`values-k3s.yaml`).
 - EKS with ALB IP targets: traffic comes from the load balancers' ENIs, so allow the subnets each
   ALB lives in: private subnets for the internal ALB → web, public subnets for the internet-facing
   ALB → hooks (`values-eks.yaml`).
+
+## Incoming email
+
+Service desks can take email ([service-desk.md](service-desk.md#email-to-the-desk)). Workflow
+doesn't run a mail server: a mail service receives the desks' mail and posts each message to
+the hooks endpoint, which stores it and answers `202`; a worker then turns it into a request
+or a reply.
+
+1. Set `WFM_INBOUND_EMAIL_TOKEN` to a long random value (`openssl rand -hex 32`) in the
+   Secret, and restart. Administration → Email → *Incoming email* then shows the webhook,
+   `WFM_HOOKS_PUBLIC_URL/hooks/email/inbound`.
+2. Point the desks' addresses at a mail service that posts to it, with the token as a bearer
+   token (`Authorization: Bearer …`) or as the password of basic authentication (any user
+   name; services that can only call a URL take `https://workflow:TOKEN@hooks.example.com/…`).
+3. Give each desk its address in Project settings → Help centre → Email.
+
+The endpoint takes the raw message as the body (`message/rfc822`), the forms of SendGrid and
+Mailgun, and Postmark's JSON. It answers `401` without the token, `413` over
+`WFM_INBOUND_EMAIL_MAX_MB`, and `202` (`{"result": "duplicate"}` for a message it already has,
+by Message-ID). The recipient the service delivered to can be passed as `X-Envelope-To` or
+`?to=`; otherwise the message's own headers say which desk it is for. One endpoint serves every
+desk, and one address can forward to it for several desks.
+
+Recipes, with `hooks.example.com` for your hooks host:
+
+**Cloudflare Email Routing.** Route the address to an Email Worker that posts the message, with
+the token as the Worker's secret `WFM_INBOUND_EMAIL_TOKEN`:
+
+```js
+export default {
+  async email(message, env) {
+    const res = await fetch("https://hooks.example.com/hooks/email/inbound", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${env.WFM_INBOUND_EMAIL_TOKEN}`, "Content-Type": "message/rfc822", "X-Envelope-To": message.to },
+      body: await new Response(message.raw).arrayBuffer(),
+    });
+    if (!res.ok) message.setReject(`Workflow answered ${res.status}`);
+  },
+};
+```
+
+**Your own mail server (Postfix).** Pipe the address to a script that posts it; exit code 75
+makes Postfix try again later when Workflow can't be reached:
+
+```sh
+#!/bin/sh
+# /usr/local/bin/workflow-email RECIPIENT < message
+curl -sSf --max-time 60 -H "Authorization: Bearer $(cat /etc/workflow/inbound-token)" \
+  -H "Content-Type: message/rfc822" -H "X-Envelope-To: $1" --data-binary @- \
+  https://hooks.example.com/hooks/email/inbound >/dev/null || exit 75
+```
+
+```
+# master.cf
+workflow  unix  -  n  n  -  -  pipe
+  flags=R user=nobody argv=/usr/local/bin/workflow-email ${recipient}
+# transport_maps
+help@example.com  workflow:
+```
+
+**SendGrid Inbound Parse.** Add the host (its MX record points at `mx.sendgrid.net`) with the
+URL `https://workflow:TOKEN@hooks.example.com/hooks/email/inbound` and tick *POST the raw, full
+MIME message*.
+
+**Mailgun.** A route with `match_recipient("help@example.com")` and the action
+`forward("https://workflow:TOKEN@hooks.example.com/hooks/email/inbound?format=mime")` (a URL
+ending in `mime` makes Mailgun send the raw message).
+
+**Postmark.** On the inbound stream, set the webhook URL to
+`https://workflow:TOKEN@hooks.example.com/hooks/email/inbound` and tick *Include raw email
+content in JSON payload*.
+
+A mailbox you already have (Google Workspace, Microsoft 365) can forward to an address of one
+of these services: forwarding keeps the original `To`, `Delivered-To` or `X-Original-To`,
+which Workflow routes by. To also match replies by `[KEY-1]` in the subject, set
+`WFM_INBOUND_EMAIL_AUTHSERV_ID` to the name your receiving server writes in
+`Authentication-Results` (look at a received email's headers); only that server's DMARC verdict
+is trusted.
+
+The desks' own emails come from `WFM_SMTP_FROM` with the desk's address as `Reply-To`, so
+customers answer the desk. Sign outgoing mail for `WFM_SMTP_FROM`'s domain (SPF, DKIM) so it is
+delivered. The hooks pods need nothing beyond their usual database access: they only store the
+message.
 
 ## Scaling and availability
 

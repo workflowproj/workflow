@@ -92,7 +92,8 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
   });
   expect(put.ok(), await put.text()).toBeTruthy();
   const pending = await a.post(`/portal/projects/${sd}/requests`, { requestTypeId: hardware.id, values: { summary: "A standing desk" } });
-  await a.patch(`/projects/${sd}/service-desk`, { selfSignup: true, releaseNotesProjectKeys: [key] });
+  // An email address, so the help centre settings show the email callout and recent emails.
+  await a.patch(`/projects/${sd}/service-desk`, { selfSignup: true, releaseNotesProjectKeys: [key], emailAddress: `${sd.toLowerCase()}@desk.test` });
 
   const pages: [string, string][] = [
     ["projects", "/projects"],

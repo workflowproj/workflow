@@ -92,6 +92,7 @@ function RequestType({ request: r }: { request: ServiceRequest }) {
           </option>
         ))}
       </Select>
+      {r.channel === "email" && <p className="mt-1 text-xs text-muted">Raised by email.</p>}
       {r.customerVisible && issue.reporter && (
         <p className="mt-1 text-xs text-muted">
           {issue.reporter.displayName} follows it in the help centre{r.participants.length ? `, with ${r.participants.length} other${r.participants.length === 1 ? "" : "s"}` : ""}.

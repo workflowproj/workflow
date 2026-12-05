@@ -19,7 +19,7 @@ Workflow is a modular monolith: one Go binary, one PostgreSQL database.
 | Mode | Serves | Scales on |
 |---|---|---|
 | `web` | `/api/v1`, `/auth/*`, the UI, `/api/v1/events` (SSE), health | HTTP load (HPA on CPU) |
-| `hooks` | `POST /hooks/{provider}/{connection}`, `/scim/v2`, `/hooks/email/unsubscribe` | inbound bursts; small and isolated so a webhook storm cannot starve users |
+| `hooks` | `POST /hooks/{provider}/{connection}`, `/scim/v2`, `/hooks/email/unsubscribe`, `POST /hooks/email/inbound` | inbound bursts; small and isolated so a webhook storm cannot starve users |
 | `worker` | background jobs (River) and periodic schedules | queue depth (KEDA PostgreSQL scaler) |
 | `all` | everything (development and small installs) | — |
 
@@ -91,9 +91,9 @@ everything else can go through the pooler (see [deployment.md](deployment.md#con
 
 Job kinds: `domain_event`, `scm_webhook`, `scm_writeback`, `scm_reconcile`, `scm_ensure_hook`,
 `scm_deployment` (the issues a completed deployment contains), `workflow_migrate`, `post_function`, `webhook_deliver`, `directory_sync`,
-`automation_schedule`, `maintenance`. Failed jobs retry with backoff. Periodic jobs: scheduled
+`automation_schedule`, `maintenance`, `inbound_email` (an email to a service desk). Failed jobs retry with backoff. Periodic jobs: scheduled
 automation (every minute), maintenance (hourly: expired sessions, anonymising users deleted
-upstream after the retention period, pruning webhook payloads), SCM reconcile and directory
+upstream after the retention period, pruning webhook payloads and old inbound email), SCM reconcile and directory
 sync on their configured intervals.
 
 ## Integrations

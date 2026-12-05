@@ -51,6 +51,8 @@ secrets:
     # The development realm's client secrets (deploy/k3d/keycloak/realm-wfm.json).
     WFM_OIDC_KEYCLOAK_CLIENT_SECRET: "workflow-dev-client-secret"
     WFM_KEYCLOAK_CLIENT_SECRET: "workflow-sync-dev-secret"
+    # Email to service desks: the e2e suite posts messages to the hooks host with this token.
+    WFM_INBOUND_EMAIL_TOKEN: "development-inbound-email-token"
 
 database:
   cnpg:

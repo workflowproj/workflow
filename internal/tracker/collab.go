@@ -57,6 +57,8 @@ const (
 type CommentInput struct {
 	Body       string
 	Visibility string
+	// OnCreate runs in the comment's transaction (an email reply records it was handled).
+	OnCreate func(ctx context.Context, tx pgx.Tx, q *dbq.Queries, c dbq.Comment) error
 }
 
 // commentInternal decides whether a new comment is an internal note.
@@ -88,6 +90,8 @@ func (s *Service) commentRecorded(ctx context.Context, q *dbq.Queries, actor *au
 	switch {
 	case c.Internal:
 		label = "Internal note"
+	case c.Source == "portal" && c.Via != nil && *c.Via == "email":
+		label = "Reply by email"
 	case c.Source == "portal":
 		label = "Reply from the portal"
 	}
@@ -137,6 +141,11 @@ func (s *Service) AddCommentWith(ctx context.Context, actor *authz.Actor, ref st
 		data := map[string]any{"commentId": c.ID, "body": truncate(body, 500)}
 		if err := s.commentRecorded(ctx, q, actor, p, c, data); err != nil {
 			return err
+		}
+		if in.OnCreate != nil {
+			if err := in.OnCreate(ctx, tx, q, c); err != nil {
+				return err
+			}
 		}
 		return s.emit(ctx, tx, actor, p, &i, "comment.created", data)
 	})

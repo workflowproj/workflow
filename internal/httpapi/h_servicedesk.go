@@ -260,3 +260,15 @@ func (s *Server) DecideApproval(ctx context.Context, req api.DecideApprovalReque
 	}
 	return api.DecideApproval200JSONResponse(r), nil
 }
+
+func (s *Server) ListServiceDeskEmails(ctx context.Context, req api.ListServiceDeskEmailsRequestObject) (api.ListServiceDeskEmailsResponseObject, error) {
+	a, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.ServiceDesk.Emails(ctx, a, req.ProjectKey)
+	if err != nil {
+		return nil, err
+	}
+	return api.ListServiceDeskEmails200JSONResponse(out), nil
+}

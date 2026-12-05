@@ -62,7 +62,8 @@ feature gates and no licence keys.
   and breakdowns, on personal and shared dashboards.
 - **Time tracking**: estimates, work logs, a burndown in hours and a timesheet.
 - **Service desk**: service projects with a help centre for customers, request forms, queues, SLAs
-  on business-hours calendars and approvals.
+  on business-hours calendars, approvals, and email: emails to a desk's address raise requests,
+  and customers' answers to the desk's emails are added as replies.
 - **Automation**: rules on issue events, Git activity or a schedule, and signed outbound webhooks.
 - **Git**: GitHub and GitLab (cloud or self-managed) linked to issues by key, with smart commits,
   pull and merge requests, pipeline status, tags and deployments.
@@ -132,7 +133,7 @@ The reference pages live in [`docs/`](docs/) and are published at
 | [Risks and decisions](docs/risks-decisions.md) | The risk register, the decision log, scoring and their links |
 | [Metrics and dashboards](docs/metrics.md) | Issue timing, sprint reports, flow metrics, dashboards |
 | [Time tracking](docs/time-tracking.md) | Estimates, logging work, the hours burndown and the timesheet |
-| [Service desk](docs/service-desk.md) | Help centre, customers, request types, queues, SLAs and approvals |
+| [Service desk](docs/service-desk.md) | Help centre, customers, request types, queues, SLAs, approvals and email to the desk |
 | [Automation and webhooks](docs/automation.md) | Rules, actions, outbound webhook signatures |
 | [GitHub and GitLab](docs/scm.md) | Connecting a GitHub App or GitLab, smart commits, write-back, tags and deployments |
 | [Notifications and email](docs/notifications.md) | Email preferences, immediate emails, daily digests, unsubscribe |

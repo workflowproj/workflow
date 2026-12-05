@@ -27,6 +27,9 @@ type Email struct {
 	ManageURL string
 	Unsub     *Link
 	TimeZone  string
+	// ReplyAbove heads an email that can be answered by email: a reply's text above it is kept,
+	// the quoted email below it is not.
+	ReplyAbove string
 }
 
 // Link is a labelled URL.
@@ -116,6 +119,10 @@ func (e Email) text() string {
 	line := func(parts ...string) {
 		b.WriteString(strings.Join(parts, ""))
 		b.WriteByte('\n')
+	}
+	if e.ReplyAbove != "" {
+		line(e.ReplyAbove)
+		line()
 	}
 	line(e.Headline)
 	for _, p := range e.Intro {

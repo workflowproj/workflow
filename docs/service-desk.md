@@ -250,6 +250,82 @@ immediately (no digest), link to the help centre and carry the usual unsubscribe
 the normal agent notifications instead; internal notes are never in a customer's email. See
 [notifications.md](notifications.md).
 
+## Email to the desk
+
+A desk can have an email address. Emails to it become requests, and customers can answer the
+desk's emails: their answers are added to the request as replies, as if they had replied in
+the help centre.
+
+### Setting it up
+
+1. The server's administrator sets `WFM_INBOUND_EMAIL_TOKEN` and has a mail service post each
+   email to the server's email webhook, `WFM_HOOKS_PUBLIC_URL/hooks/email/inbound`.
+   [deployment.md](deployment.md#incoming-email) has recipes for a Cloudflare Email Worker,
+   Postfix, SendGrid, Mailgun and Postmark. Administration → Email shows whether it is on.
+2. A project admin opens Project settings → Help centre → **Email** and sets:
+   - **Email address**: the address customers write to, e.g. `help@example.com`. Mail for it
+     must reach the webhook. One webhook serves every desk; each email goes to the desk whose
+     address it was sent to (the delivering service's recipient, then `Delivered-To`,
+     `X-Original-To`, `To` and `Cc`). The address can't be Workflow's own sending address
+     (`WFM_SMTP_FROM`), a person's address in Workflow or another desk's.
+   - **New requests by email**: the request type of emails that start a new conversation. Its
+     form can only require a summary and a description. Without one, the desk takes only
+     replies by email.
+   - **Who can raise requests by email**: the desk's customers (the default), or anyone. With
+     *anyone*, an unknown sender gets a customer account and joins the desk's customers (no
+     invitation is sent: the *request received* email links to the help centre, where they can
+     set a password through *Forgot password*). Addresses at a sign-in domain (single sign-on)
+     are still turned away, and at most 10 accounts are made per desk per hour.
+
+The section's **Recent emails** lists the last 50 emails to the desk and what became of each:
+added (with the request), ignored or turned away, with the reason.
+
+### What happens to an email
+
+- **A reply** to one of the desk's emails is added to its request as a reply from the sender,
+  shown in the help centre, *via email*. Only the new text is kept: the quoted email below it,
+  "On … wrote:" lines, Outlook's "From:/Sent:" header block and signatures are cut, as is
+  everything under the `##- Reply above this line -##` marker the desk's emails start with.
+  Attachments are added to the request, and customers see them. A reply to a request waiting
+  for the customer hands it back to support, as in the help centre; it does not count as the
+  team's first response for SLAs.
+- **A new email** raises a request of the chosen type: the subject (without `Re:`/`Fwd:`) is
+  the summary and the text is the description. The request's channel is *email* (the request
+  panel says *Raised by email*), and the sender gets the usual *request received* email.
+- Plain text stays plain: characters Markdown would act on (`*`, `#`, `[`, `<`…) are escaped,
+  so an email can't add links, mentions or formatting it didn't have. HTML-only emails are
+  turned into text first.
+
+A reply is matched to its request by, in order:
+
+1. the email it answers (`In-Reply-To` or `References`): each email the desk sends a customer
+   has a Message-ID signed with `WFM_SECRET_KEY`, naming the request and the person, so it
+   can't be guessed or altered;
+2. the thread reference every email about an issue carries (`issue.<id>@<host>`);
+3. `[KEY-123]` in the subject, only when `WFM_INBOUND_EMAIL_AUTHSERV_ID` names your mail
+   server and its `Authentication-Results` header says the sender passed DMARC (a subject is
+   easy to forge; a DMARC pass ties the sender's address to their domain).
+
+An email that matches nothing is a new request. A match counts only within the desk the email
+was sent to, and only from someone the request belongs to: its reporter or a person it is
+shared with. Others are turned away, as are approvers (they decide in the help centre) and the
+project's agents (they reply in Workflow).
+
+### What is never answered
+
+The desk never answers a machine, so it can't get into a loop with an auto-responder:
+
+- emails marked as automatic (`Auto-Submitted` other than `no`, `Precedence: bulk` or `junk`,
+  `X-Autoreply`, `X-Autorespond`), delivery reports and bounces (`multipart/report`, an empty
+  `Return-Path`, mailer-daemon and postmaster senders) are ignored;
+- so is email from the desk's own address, any desk's address or Workflow's sending address,
+  and anything carrying the `X-Workflow-Loop` header the desk's emails carry;
+- one sender can add at most 20 requests or replies to a desk an hour; more are turned away.
+
+Mailing lists are not ignored (`Precedence: list`), so a list or group address forwarding to
+the desk works. Emails are stored once (by Message-ID), so a mail service that delivers twice
+adds nothing twice. Their content is kept for 30 days and the record of them for 90.
+
 ## Security model
 
 - The `customer` organisation role grants nothing in the authorisation model (`internal/authz`);
@@ -261,6 +337,13 @@ the normal agent notifications instead; internal notes are never in a customer's
 - Portal endpoints answer `404` for anything a customer may not see, whether or not it exists.
 - Portal responses are built from separate, minimal types: public comments and attachments
   only, people's names and avatars without email addresses, no internal fields.
+- Email to the desk acts as the sender through the same portal actor, after the same checks
+  as the help centre (raising requests on the desk; being the request's reporter or a
+  participant). The webhook needs its token; a reply is matched only by a signed Message-ID,
+  the issue's thread reference within the desk it was sent to, or a subject with a trusted
+  DMARC pass. A sender's address is otherwise taken at its word, as email always is: anyone
+  who can send mail as a customer can add to that customer's requests, which is why agents and
+  approvers can't act by email.
 - The integration tests in `internal/integration/servicedesk_test.go` check that customers can
   never list or read other customers' requests or see internal notes — through the portal and
   agent APIs, search, live updates, emails, attachments, history, MCP and webhook payloads —
@@ -269,7 +352,8 @@ the normal agent notifications instead; internal notes are never in a customer's
 ## API
 
 Agents: `GET`/`PATCH /projects/{key}/service-desk` (`releaseNotesProjectKeys` chooses What's
-new's projects), `…/request-types`,
+new's projects; `emailAddress`, `emailRequestTypeId` and `emailSenders` set up email),
+`GET /projects/{key}/service-desk/emails` (the last 50 emails, project admins), `…/request-types`,
 `…/customers`, `…/queues` (and `/queues/{id}/issues`), `GET`/`PUT /projects/{key}/slas`,
 `GET`/`PATCH /issues/{key}/request` (request type, SLAs, approvals, participants),
 `POST /issues/{key}/participants`, `POST /issues/{key}/approvals/{id}`.
@@ -282,15 +366,14 @@ Help centre: `GET /portal/projects`, `GET /portal/projects/{key}`,
 
 ## Scope
 
-Included in this first cut: service projects, request types with forms, customers (invited,
-SSO or self-signed-up), the help centre, replies and internal notes, queues, SLAs with
-calendars and breach events, approvals, customer and approver emails, and What's new.
+Included: service projects, request types with forms, customers (invited, SSO or
+self-signed-up), the help centre, replies and internal notes, queues, SLAs with calendars and
+breach events, approvals, customer and approver emails, email to the desk, and What's new.
 
 Not included yet:
 
-- **Inbound email**: customers cannot raise or answer requests by email, and replies to
-  notification emails are not read. Email channels per desk, and email-to-request, are future
-  work.
+- People copied on an email (`Cc`) are not added to the request; share it with them from the
+  request panel. Approvals can't be decided by email.
 - A knowledge base, canned responses, customer satisfaction surveys, organisations of
   customers, and SLA reports.
 - Changing a comment's visibility after posting it (delete and re-post instead); sharing an
