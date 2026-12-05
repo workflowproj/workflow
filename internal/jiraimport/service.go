@@ -842,6 +842,9 @@ func (s *Service) Import(ctx context.Context, actor *authz.Actor, id uuid.UUID) 
 	if s.busy(imp) {
 		return imp, apperr.Conflict("import_running", "a scan or import is already running")
 	}
+	if keys := s.archivedTargets(ctx, imp); len(keys) > 0 {
+		return imp, apperr.Conflict("project_archived", "restore %s before importing: archived projects are read-only", strings.Join(keys, ", "))
+	}
 	dry, err := s.dryRun(ctx, imp)
 	if err != nil {
 		return imp, err
@@ -893,3 +896,19 @@ func (s *Service) Cancel(ctx context.Context, actor *authz.Actor, id uuid.UUID) 
 }
 
 func ptrTime(t time.Time) *time.Time { return &t }
+
+// archivedTargets names the projects an earlier run of this import created that are now archived:
+// an archived project is read-only, so the import refuses to write to it.
+func (s *Service) archivedTargets(ctx context.Context, imp dbq.JiraImport) []string {
+	var keys []string
+	for _, t := range decodeConfig(imp).Projects {
+		m, err := s.Q.GetJiraMap(ctx, dbq.GetJiraMapParams{Site: imp.Site, Kind: "project", JiraID: t.JiraID})
+		if err != nil {
+			continue
+		}
+		if p, err := s.Q.GetProject(ctx, m.LocalID); err == nil && p.ArchivedAt != nil {
+			keys = append(keys, p.Key)
+		}
+	}
+	return keys
+}

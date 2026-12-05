@@ -58,7 +58,11 @@ func (s *Service) Request(ctx context.Context, actor *authz.Actor, key string) (
 		return v, err
 	}
 	v.Slas = s.slaViews(ctx, rows)
-	if v.Approvals, err = s.approvalsView(ctx, i.ID, actor.UserID()); err != nil {
+	viewer := actor.UserID()
+	if p.ArchivedAt != nil {
+		viewer = nil // an archived project's approvals can't be decided
+	}
+	if v.Approvals, err = s.approvalsView(ctx, i.ID, viewer); err != nil {
 		return v, err
 	}
 	parts, err := s.Q.ListParticipants(ctx, i.ID)
@@ -74,7 +78,7 @@ func (s *Service) Request(ctx context.Context, actor *authz.Actor, key string) (
 // SetRequestType gives an issue a request type (agents raising a request for a customer set the
 // reporter and this; the portal only shows issues that have one).
 func (s *Service) SetRequestType(ctx context.Context, actor *authz.Actor, key string, requestTypeID uuid.UUID) (api.ServiceRequest, error) {
-	i, p, access, err := s.agentRequest(ctx, actor, key, authz.ProjectBrowse)
+	i, p, access, err := s.agentRequest(ctx, actor, key, authz.ProjectWrite)
 	if err != nil {
 		return api.ServiceRequest{}, err
 	}
@@ -117,7 +121,7 @@ func (s *Service) SetRequestType(ctx context.Context, actor *authz.Actor, key st
 // AddParticipant shares a request with someone who may use the desk's portal: they then follow
 // it like its reporter (and are emailed about it).
 func (s *Service) AddParticipant(ctx context.Context, actor *authz.Actor, key, email string) (api.ServiceRequest, error) {
-	i, p, access, err := s.agentRequest(ctx, actor, key, authz.ProjectBrowse)
+	i, p, access, err := s.agentRequest(ctx, actor, key, authz.ProjectWrite)
 	if err != nil {
 		return api.ServiceRequest{}, err
 	}
@@ -168,7 +172,7 @@ func (s *Service) AddParticipant(ctx context.Context, actor *authz.Actor, key, e
 
 // RemoveParticipant stops sharing a request with someone.
 func (s *Service) RemoveParticipant(ctx context.Context, actor *authz.Actor, key string, userID uuid.UUID) error {
-	i, p, access, err := s.agentRequest(ctx, actor, key, authz.ProjectBrowse)
+	i, p, access, err := s.agentRequest(ctx, actor, key, authz.ProjectWrite)
 	if err != nil {
 		return err
 	}

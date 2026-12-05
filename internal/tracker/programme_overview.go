@@ -216,10 +216,11 @@ func (s *Service) childProgress(ctx context.Context, ids []uuid.UUID) (map[uuid.
 	return out, nil
 }
 
-// initiativeProgress is the work under an initiative's epics in projects actor can browse.
+// initiativeProgress is the work under an initiative's epics in projects actor can browse
+// (archived teams' too: their work still counts).
 func (s *Service) initiativeProgress(ctx context.Context, actor *authz.Actor, id uuid.UUID) (api.IssueProgress, error) {
 	var out api.IssueProgress
-	visible, err := s.BrowsableProjectIDs(ctx, actor)
+	visible, err := s.AllBrowsableProjectIDs(ctx, actor)
 	if err != nil {
 		return out, err
 	}

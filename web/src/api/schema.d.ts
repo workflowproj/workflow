@@ -1253,10 +1253,45 @@ export interface paths {
         get: operations["getProject"];
         put?: never;
         post?: never;
+        /** @description Project administrators can delete a project, archived or not. */
         delete: operations["deleteProject"];
         options?: never;
         head?: never;
         patch: operations["updateProject"];
+        trace?: never;
+    };
+    "/projects/{projectKey}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Archive a project (project administrators): it becomes read-only and leaves project lists, pickers and search. Its issues, boards and reports stay readable to the people who could browse it; scheduled automation and SLA notifications pause, its help centre takes no replies, and Git activity isn't linked to it. Every change is refused with 409 project_archived until it is restored. */
+        post: operations["archiveProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectKey}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Restore an archived project (its project administrators). Missed scheduled rules and SLA breach notifications aren't replayed. Restoring an active project does nothing. */
+        post: operations["restoreProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/projects/{projectKey}/members": {
@@ -3546,7 +3581,16 @@ export interface components {
             risksDecisions: boolean;
             /** Format: date-time */
             createdAt: string;
+            /** @description The caller's permissions in effect (only project.browse while the project is archived) */
             myPermissions: string[];
+            /**
+             * Format: date-time
+             * @description Set while the project is archived (read-only)
+             */
+            archivedAt?: string;
+            archivedBy?: components["schemas"]["User"];
+            /** @description The caller may restore (or delete) this archived project */
+            canRestore?: boolean;
         };
         /** @enum {string} */
         ProjectAccess: "open" | "private";
@@ -4409,6 +4453,8 @@ export interface components {
             id: string;
             key: string;
             name: string;
+            /** @description The project is archived (read-only) */
+            archived?: boolean;
         };
         IssueProgress: {
             total: number;
@@ -4957,10 +5003,12 @@ export interface components {
             shared: boolean;
             mine: boolean;
             owner: components["schemas"]["User"];
-            /** @description The timeline's projects that the caller can browse, in its order */
+            /** @description The timeline's active projects that the caller can browse, in its order */
             projects: components["schemas"]["ProjectRef"][];
             /** @description How many of the timeline's projects the caller can't browse */
             hiddenProjects: number;
+            /** @description How many of the timeline's projects are archived (they stay in it and show again when restored) */
+            archivedProjects?: number;
         };
         TimelineViewInput: {
             name: string;
@@ -6061,6 +6109,8 @@ export interface components {
             approvals: components["schemas"]["Approval"][];
             participants: components["schemas"]["PortalPerson"][];
             canComment: boolean;
+            /** @description The help centre is closed (its service project is archived). The request can be read, but replies, files and approval decisions are refused. */
+            closed: boolean;
         };
         PortalCommentInput: {
             body: string;
@@ -8214,7 +8264,10 @@ export interface operations {
     };
     listProjects: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description true lists only the archived projects the caller can browse; otherwise only active projects are listed */
+                archived?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8321,6 +8374,54 @@ export interface operations {
         };
         responses: {
             /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    archiveProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project key (or id) */
+                projectKey: components["parameters"]["ProjectKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archived */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    restoreProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project key (or id) */
+                projectKey: components["parameters"]["ProjectKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -10187,6 +10288,8 @@ export interface operations {
         parameters: {
             query?: {
                 jql?: string;
+                /** @description Also search archived projects the caller can browse (an archived project's own issue list) */
+                includeArchived?: boolean;
                 limit?: components["parameters"]["Limit"];
                 offset?: components["parameters"]["Offset"];
             };

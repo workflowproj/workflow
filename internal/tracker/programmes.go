@@ -90,7 +90,7 @@ func (s *Service) AddProgrammeTeam(ctx context.Context, actor *authz.Actor, ref,
 	if err != nil {
 		return ProgrammeTeams{}, err
 	}
-	team, _, err := s.ProjectFor(ctx, actor, strings.TrimSpace(teamKey), authz.ProjectBrowse)
+	team, _, err := s.ProjectFor(ctx, actor, strings.TrimSpace(teamKey), authz.ProjectWrite)
 	if apperr.IsNotFound(err) {
 		return ProgrammeTeams{}, apperr.Invalid("projectKey", "no project %s", teamKey)
 	}
@@ -265,6 +265,9 @@ func (s *Service) crossProjectParent(ctx context.Context, q *dbq.Queries, actor 
 	}
 	if !access.CanBrowse() {
 		return apperr.Invalid("parentKey", "parent issue %s not found", parentKey)
+	}
+	if access.Archived() {
+		return ArchivedError(pp)
 	}
 	pt, err := q.GetIssueType(ctx, parent.TypeID)
 	if err != nil {

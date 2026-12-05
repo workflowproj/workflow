@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { getRouteApi } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, CircleX, Download, MessageSquare, Paperclip, Send, ShieldCheck, Users } from "lucide-react";
+import { CheckCircle2, CircleX, Download, Lock, MessageSquare, Paperclip, Send, ShieldCheck, Users } from "lucide-react";
 import { api, ApiError, unwrap } from "@/api/client";
 import { Badge, Button, EmptyState, PageSpinner, Textarea, useToast } from "@/components/ui";
 import { ErrorBox } from "@/components/ErrorBox";
@@ -168,6 +168,11 @@ function Conversation({ request: r }: { request: PortalRequestDetail }) {
             </li>
           ))}
         </ol>
+      )}
+      {r.closed && (
+        <p className="flex items-center gap-2 rounded-lg border border-line bg-surface-2 px-4 py-3 text-sm text-muted">
+          <Lock aria-hidden className="size-4 shrink-0" /> This help centre is closed. You can still read this request, but it can't be changed.
+        </p>
       )}
       {r.canComment && (
         <form

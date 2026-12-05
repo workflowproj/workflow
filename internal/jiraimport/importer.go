@@ -125,6 +125,9 @@ func (r *run) ensureProject(ctx context.Context, idx int) (dbq.Project, error) {
 	q := r.s.Q
 	if m, err := q.GetJiraMap(ctx, dbq.GetJiraMapParams{Site: r.site, Kind: "project", JiraID: t.JiraID}); err == nil {
 		if p, err := q.GetProject(ctx, m.LocalID); err == nil {
+			if p.ArchivedAt != nil {
+				return p, fmt.Errorf("project %s is archived: restore it and run the import again", p.Key)
+			}
 			return p, r.bumpCounter(ctx, p, t)
 		}
 	} else if !db.IsNoRows(err) {
@@ -179,6 +182,9 @@ func (r *run) projectCtx(ctx context.Context, idx int) (*projectCtx, error) {
 	p, err := q.GetProject(ctx, m.LocalID)
 	if err != nil {
 		return nil, fmt.Errorf("project %s was deleted during the import", t.JiraKey)
+	}
+	if p.ArchivedAt != nil {
+		return nil, fmt.Errorf("project %s was archived during the import: restore it and run the import again", p.Key)
 	}
 	pc := &projectCtx{idx: idx, target: t, project: p, types: map[string]*typeInfo{}, byID: map[uuid.UUID]*typeInfo{}, sprints: map[int64]sprintInfo{}, versions: map[string]uuid.UUID{}}
 	if pc.info, err = r.s.projectTarget(ctx, p.ID); err != nil {

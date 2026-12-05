@@ -514,6 +514,7 @@ type Project struct {
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	RisksDecisions bool
+	ArchivedBy     *uuid.UUID
 }
 
 type ProjectKeyAlias struct {

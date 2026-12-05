@@ -1,18 +1,24 @@
 import { useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderPlus, Globe, Lock } from "lucide-react";
-import { api, ApiError, unwrap } from "@/api/client";
+import { Archive, ArchiveRestore, FolderPlus, Globe, Lock } from "lucide-react";
+import { api, ApiError, unwrap, type Schemas } from "@/api/client";
 import { projectsQuery } from "@/api/queries";
-import { Badge, Button, Checkbox, EmptyState, Field, Input, Modal, PageHeader, PageSpinner, Select, Textarea, table } from "@/components/ui";
+import { Badge, Button, Checkbox, EmptyState, Field, Input, Modal, PageHeader, PageSpinner, Select, TabLinks, Textarea, table } from "@/components/ui";
 import { ErrorBox } from "@/components/ErrorBox";
 import { UserAvatar } from "@/components/UserAvatar";
+import { archivedProjectsQuery, useProjectArchive } from "@/features/projects/archive";
 import { ProjectAvatar } from "@/layout/AppShell";
+import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { projectHome } from "@/lib/project";
 
+const route = getRouteApi("/app/projects");
+
 export function ProjectsPage() {
-  const { data: projects, isLoading, error } = useQuery(projectsQuery);
+  const { show } = route.useSearch();
+  const archived = show === "archived";
+  const { data: projects, isLoading, error } = useQuery(archived ? archivedProjectsQuery : projectsQuery);
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState("");
   const shown = (projects ?? []).filter((p) => `${p.key} ${p.name}`.toLowerCase().includes(filter.toLowerCase()));
@@ -26,9 +32,19 @@ export function ProjectsPage() {
           </Button>
         }
       />
+      <div className="mb-4">
+        <TabLinks
+          tabs={[
+            { label: "Active", to: "/projects", search: {}, exact: true },
+            { label: "Archived", to: "/projects", search: { show: "archived" }, exact: true },
+          ]}
+        />
+      </div>
       {error && <ErrorBox error={error} />}
       {isLoading ? (
         <PageSpinner />
+      ) : archived ? (
+        <ArchivedProjects projects={shown} total={projects?.length ?? 0} filter={filter} setFilter={setFilter} />
       ) : projects?.length === 0 ? (
         <div className="rounded-lg border border-line bg-surface">
           <EmptyState
@@ -90,6 +106,72 @@ export function ProjectsPage() {
       )}
       <CreateProjectDialog open={creating} onClose={() => setCreating(false)} />
     </div>
+  );
+}
+
+/** ArchivedProjects lists archived projects, with Restore for their administrators. */
+function ArchivedProjects({ projects, total, filter, setFilter }: { projects: Schemas["Project"][]; total: number; filter: string; setFilter: (f: string) => void }) {
+  if (total === 0)
+    return (
+      <div className="rounded-lg border border-line bg-surface">
+        <EmptyState
+          icon={<Archive className="size-8" />}
+          title="No archived projects"
+          body="Archiving a project makes it read-only and hides it from lists and search. Project administrators archive a project in its settings."
+        />
+      </div>
+    );
+  return (
+    <div className="rounded-lg border border-line bg-surface">
+      <div className="border-b border-line p-3">
+        <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter archived projects" aria-label="Filter archived projects" className="max-w-xs" />
+      </div>
+      <div className="overflow-x-auto">
+        <table className={table}>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Key</th>
+              <th>Archived</th>
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {projects.map((p) => (
+              <ArchivedRow key={p.id} project={p} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function ArchivedRow({ project: p }: { project: Schemas["Project"] }) {
+  const { restore } = useProjectArchive(p);
+  return (
+    <tr className="hover:bg-surface-2">
+      <td>
+        <Link to={projectHome(p)} params={{ projectKey: p.key }} className="flex items-center gap-2.5 font-medium hover:text-accent">
+          <ProjectAvatar projectKey={p.key} size={24} />
+          {p.name}
+        </Link>
+      </td>
+      <td className="font-mono text-xs text-muted">{p.key}</td>
+      <td className="text-muted">
+        {formatDate(p.archivedAt)}
+        {p.archivedBy && ` by ${p.archivedBy.displayName}`}
+      </td>
+      <td className="text-right">
+        {p.canRestore && (
+          <Button size="sm" icon={<ArchiveRestore className="size-3.5" />} loading={restore.isPending} onClick={() => restore.mutate()} aria-label={`Restore ${p.name}`}>
+            Restore
+          </Button>
+        )}
+      </td>
+    </tr>
   );
 }
 

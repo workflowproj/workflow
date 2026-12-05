@@ -412,7 +412,7 @@ func (s *Service) Reprocess(ctx context.Context, actor *authz.Actor, eventID uui
 // Create branch (issue view action)
 
 func (s *Service) CreateBranch(ctx context.Context, actor *authz.Actor, issueRef string, repoID uuid.UUID, name, from string) (dbq.UpsertDevLinkRow, error) {
-	issue, p, access, err := s.Tracker.IssueFor(ctx, actor, issueRef, authz.ProjectBrowse)
+	issue, p, access, err := s.Tracker.IssueFor(ctx, actor, issueRef, authz.ProjectWrite)
 	if err != nil {
 		return dbq.UpsertDevLinkRow{}, err
 	}

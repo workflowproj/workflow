@@ -93,6 +93,19 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
   expect(put.ok(), await put.text()).toBeTruthy();
   const pending = await a.post(`/portal/projects/${sd}/requests`, { requestTypeId: hardware.id, values: { summary: "A standing desk" } });
   await a.patch(`/projects/${sd}/service-desk`, { selfSignup: true, releaseNotesProjectKeys: [key] });
+  // An archived project, and an archived service desk with a request its customer can still read.
+  const arch = projectKey("AXAR");
+  await a.post("/projects", { key: arch, name: `Archived ${arch}`, template: "kanban" });
+  const archIssue = await a.post("/issues", { projectKey: arch, typeKey: "task", summary: "Hand over the keys" });
+  await a.post(`/projects/${arch}/archive`);
+  const archSd = projectKey("AXAS");
+  await a.post("/projects", { key: archSd, name: `Closed desk ${archSd}`, template: "service" });
+  const archTypes: { id: string; name: string }[] = await a.get(`/projects/${archSd}/request-types`);
+  const closedRequest = await a.post(`/portal/projects/${archSd}/requests`, {
+    requestTypeId: archTypes.find((t) => t.name === "Get IT help")!.id,
+    values: { summary: "My badge stopped working" },
+  });
+  await a.post(`/projects/${archSd}/archive`);
 
   const pages: [string, string][] = [
     ["projects", "/projects"],
@@ -149,6 +162,12 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
     ["portal approval", `/portal/requests/${pending.key}`],
     ["portal approvals", "/portal/approvals"],
     ["portal profile", "/portal/profile"],
+    ["archived projects", "/projects?show=archived"],
+    ["archived project board", `/projects/${arch}/board`],
+    ["issue in an archived project", `/browse/${archIssue.key}`],
+    ["archived project settings", `/projects/${arch}/settings`],
+    ["archived project, other settings", `/projects/${arch}/settings/workflows`],
+    ["portal request on a closed desk", `/portal/requests/${closedRequest.key}`],
   ];
   for (const theme of ["light", "dark"] as const) {
     await page.evaluate((t) => localStorage.setItem("wfm.theme", t), theme);
@@ -176,6 +195,11 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Edit timeline" })).toBeVisible();
     await audit(page, `edit timeline dialog (${theme})`);
+    // The archive dialog, which lists what archiving does.
+    await page.goto(`/projects/${key}/settings`);
+    await page.getByRole("button", { name: "Archive project" }).click();
+    await expect(page.getByRole("dialog", { name: `Archive Accessible ${key}?` })).toBeVisible();
+    await audit(page, `archive dialog (${theme})`);
   }
   // The Timeline page for someone without saved timelines: what timelines are, and the project picker.
   const fresh = await browser.newContext();

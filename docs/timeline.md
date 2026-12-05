@@ -38,6 +38,9 @@ Sharing grants no access. Each person sees only the timeline's projects they can
 header says how many are left out ("1 project you can't browse is left out"). When someone edits
 a shared timeline, the projects they can't browse stay in it.
 
+Archived projects stay in a saved timeline too, but aren't shown until they're restored; the
+header says how many are left out ([projects.md](projects.md)).
+
 A deleted project leaves every timeline.
 
 ## Working on a timeline

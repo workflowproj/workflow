@@ -116,6 +116,11 @@ export function TimelineViewDialog({
               {view.hiddenProjects === 1 ? "1 project you can't browse stays" : `${view.hiddenProjects} projects you can't browse stay`} in this timeline.
             </p>
           )}
+          {view && !!view.archivedProjects && (
+            <p className="mt-1.5 text-xs text-muted">
+              {view.archivedProjects === 1 ? "1 archived project stays" : `${view.archivedProjects} archived projects stay`} in this timeline and show again when restored.
+            </p>
+          )}
         </fieldset>
         <Checkbox
           label="Share with everyone in the organisation (each person sees only the projects they can browse)"

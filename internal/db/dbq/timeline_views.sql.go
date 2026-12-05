@@ -128,9 +128,9 @@ func (q *Queries) ListTimelineViews(ctx context.Context, ownerID uuid.UUID) ([]T
 }
 
 const timelineViewProjects = `-- name: TimelineViewProjects :many
-SELECT tvp.view_id, p.id, p.key, p.name, p.description, p.lead_id, p.template, p.open_role_id, p.issue_counter, p.archived_at, p.created_at, p.updated_at, p.risks_decisions
+SELECT tvp.view_id, p.id, p.key, p.name, p.description, p.lead_id, p.template, p.open_role_id, p.issue_counter, p.archived_at, p.created_at, p.updated_at, p.risks_decisions, p.archived_by
 FROM timeline_view_projects tvp JOIN projects p ON p.id = tvp.project_id
-WHERE tvp.view_id = ANY($1::uuid[]) AND p.archived_at IS NULL
+WHERE tvp.view_id = ANY($1::uuid[])
 ORDER BY tvp.view_id, tvp.position
 `
 
@@ -139,7 +139,7 @@ type TimelineViewProjectsRow struct {
 	Project Project
 }
 
-// The (unarchived) projects of the given saved timelines, in each one's chosen order.
+// The projects of the given saved timelines, archived ones included, in each one's chosen order.
 func (q *Queries) TimelineViewProjects(ctx context.Context, viewIds []uuid.UUID) ([]TimelineViewProjectsRow, error) {
 	rows, err := q.db.Query(ctx, timelineViewProjects, viewIds)
 	if err != nil {
@@ -163,6 +163,7 @@ func (q *Queries) TimelineViewProjects(ctx context.Context, viewIds []uuid.UUID)
 			&i.Project.CreatedAt,
 			&i.Project.UpdatedAt,
 			&i.Project.RisksDecisions,
+			&i.Project.ArchivedBy,
 		); err != nil {
 			return nil, err
 		}
