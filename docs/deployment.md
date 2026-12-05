@@ -220,7 +220,8 @@ All keys of the app Secret become environment variables (`envFrom`). It must con
 `WFM_SECRET_KEY` (32+ characters; keep it stable, it encrypts stored SCM keys and webhook secrets)
 and whatever else is secret: `WFM_GOOGLE_CLIENT_SECRET`, `WFM_OIDC_<ID>_CLIENT_SECRET`,
 `WFM_GOOGLE_SERVICE_ACCOUNT_KEY`, `WFM_KEYCLOAK_CLIENT_SECRET`, `WFM_S3_ACCESS_KEY`/`WFM_S3_SECRET_KEY`
-(omit with IRSA).
+(omit with IRSA), `WFM_SMTP_PASSWORD`, and for incoming email `WFM_INBOUND_EMAIL_TOKEN` and
+`WFM_INBOUND_IMAP_PASSWORD`.
 
 - **Production (EKS): External Secrets.** `secrets.externalSecret.enabled=true` with a
   `ClusterSecretStore` (AWS Secrets Manager, Vault, ...). `dataFrom.extract` maps a JSON document
