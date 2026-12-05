@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"io"
 	"mime"
+	"mime/multipart"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/workflowproj/workflow/internal/apperr"
@@ -40,7 +43,7 @@ func (s *Server) receiveEmail(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(s.Log, w, r, tooLarge(cfg.MaxBytes))
 		return
 	}
-	raw, envelope, err := emailFromRequest(r, body, cfg.MaxBytes)
+	raw, envelope, err := emailFromRequest(r, body)
 	if err != nil {
 		WriteProblem(s.Log, w, r, err)
 		return
@@ -81,48 +84,29 @@ func inboundTokenOK(r *http.Request, token string) bool {
 }
 
 // emailFromRequest finds the raw message in a request, and the recipient the service reports.
-func emailFromRequest(r *http.Request, body []byte, limit int64) (raw []byte, envelope string, err error) {
+// The body has been read in full (and capped) already.
+func emailFromRequest(r *http.Request, body []byte) (raw []byte, envelope string, err error) {
 	ctype, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	switch ctype {
 	case "multipart/form-data", "application/x-www-form-urlencoded":
-		r.Body = io.NopCloser(bytes.NewReader(body))
-		if ctype == "multipart/form-data" {
-			if params["boundary"] == "" {
-				return nil, "", apperr.BadRequest("the form has no boundary")
-			}
-			err = r.ParseMultipartForm(limit) // a message in a form field is held in memory
-		} else {
-			err = r.ParseForm()
-		}
+		form, err := formFields(ctype, params["boundary"], body)
 		if err != nil {
-			return nil, "", apperr.BadRequest("the form could not be read")
+			return nil, "", err
 		}
 		for _, field := range []string{"email", "body-mime"} {
-			if v := r.PostFormValue(field); v != "" {
+			if v := form[field]; v != "" {
 				raw = []byte(v)
-				break
-			}
-			if r.MultipartForm != nil && len(r.MultipartForm.File[field]) > 0 {
-				f, err := r.MultipartForm.File[field][0].Open()
-				if err != nil {
-					return nil, "", err
-				}
-				raw, err = io.ReadAll(f)
-				_ = f.Close()
-				if err != nil {
-					return nil, "", err
-				}
 				break
 			}
 		}
 		if raw == nil {
 			return nil, "", apperr.BadRequest(`no message in the form: send the raw message in "email" or "body-mime"`)
 		}
-		envelope = r.PostFormValue("recipient") // Mailgun
+		envelope = form["recipient"] // Mailgun
 		var sg struct {
 			To []string `json:"to"`
 		}
-		if v := r.PostFormValue("envelope"); v != "" && json.Unmarshal([]byte(v), &sg) == nil && len(sg.To) > 0 {
+		if v := form["envelope"]; v != "" && json.Unmarshal([]byte(v), &sg) == nil && len(sg.To) > 0 {
 			envelope = sg.To[0] // SendGrid
 		}
 		return raw, envelope, nil
@@ -146,6 +130,47 @@ func emailFromRequest(r *http.Request, body []byte, limit int64) (raw []byte, en
 	}
 	return nil, "", apperr.New(http.StatusUnsupportedMediaType, "unsupported_media_type",
 		"send the raw message (message/rfc822), a form or JSON, not %s", ctype)
+}
+
+// formFields reads a form's fields from a body already in memory, files included (a file's
+// content is its value): the first value of each name. Reading the parts here, rather than
+// with Request.ParseMultipartForm, keeps them in the buffer that was capped and spills nothing
+// to disk.
+func formFields(ctype, boundary string, body []byte) (map[string]string, error) {
+	unreadable := apperr.BadRequest("the form could not be read")
+	fields := map[string]string{}
+	if ctype == "application/x-www-form-urlencoded" {
+		values, err := url.ParseQuery(string(body))
+		if err != nil {
+			return nil, unreadable
+		}
+		for k, v := range values {
+			fields[k] = v[0]
+		}
+		return fields, nil
+	}
+	if boundary == "" {
+		return nil, apperr.BadRequest("the form has no boundary")
+	}
+	mr := multipart.NewReader(bytes.NewReader(body), boundary)
+	for {
+		part, err := mr.NextPart()
+		if errors.Is(err, io.EOF) {
+			return fields, nil
+		}
+		if err != nil {
+			return nil, unreadable
+		}
+		name := part.FormName()
+		if _, seen := fields[name]; name == "" || seen {
+			continue
+		}
+		v, err := io.ReadAll(part)
+		if err != nil {
+			return nil, unreadable
+		}
+		fields[name] = string(v)
+	}
 }
 
 func firstNonEmpty(vs ...string) string {
