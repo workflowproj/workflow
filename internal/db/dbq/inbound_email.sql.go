@@ -131,6 +131,23 @@ func (q *Queries) GetInboundEmail(ctx context.Context, id int64) (InboundEmail, 
 	return i, err
 }
 
+const getMailboxStatus = `-- name: GetMailboxStatus :one
+SELECT id, last_poll_at, last_success_at, last_error, last_fetched FROM inbound_mailbox_status WHERE id = 1
+`
+
+func (q *Queries) GetMailboxStatus(ctx context.Context) (InboundMailboxStatus, error) {
+	row := q.db.QueryRow(ctx, getMailboxStatus)
+	var i InboundMailboxStatus
+	err := row.Scan(
+		&i.ID,
+		&i.LastPollAt,
+		&i.LastSuccessAt,
+		&i.LastError,
+		&i.LastFetched,
+	)
+	return i, err
+}
+
 const getServiceDeskByEmail = `-- name: GetServiceDeskByEmail :one
 SELECT project_id, portal_name, portal_description, portal_access, self_signup, created_at, updated_at, email_address, email_request_type_id, email_senders FROM service_desks WHERE lower(email_address) = lower($1::text)
 `
@@ -155,8 +172,8 @@ func (q *Queries) GetServiceDeskByEmail(ctx context.Context, address string) (Se
 
 const insertInboundEmail = `-- name: InsertInboundEmail :one
 
-INSERT INTO inbound_emails (message_id, received_via, envelope_to, from_address, subject, size, raw, status, reason, processed_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+INSERT INTO inbound_emails (message_id, received_via, envelope_to, from_address, subject, size, raw, status, reason, project_id, processed_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
         CASE WHEN $8::text = 'pending' THEN NULL ELSE now() END)
 ON CONFLICT (message_id) DO NOTHING
 RETURNING id
@@ -172,6 +189,7 @@ type InsertInboundEmailParams struct {
 	Raw         []byte
 	Status      string
 	Reason      *string
+	ProjectID   *uuid.UUID
 }
 
 // Email to the service desk (see servicedesk/inbound.go).
@@ -187,6 +205,7 @@ func (q *Queries) InsertInboundEmail(ctx context.Context, arg InsertInboundEmail
 		arg.Raw,
 		arg.Status,
 		arg.Reason,
+		arg.ProjectID,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -279,6 +298,25 @@ func (q *Queries) ListServiceDeskEmailAddresses(ctx context.Context) ([]string, 
 		return nil, err
 	}
 	return items, nil
+}
+
+const recordMailboxPoll = `-- name: RecordMailboxPoll :exec
+INSERT INTO inbound_mailbox_status (id, last_poll_at, last_success_at, last_error, last_fetched)
+VALUES (1, now(), CASE WHEN $1::text IS NULL THEN now() END, $1, $2)
+ON CONFLICT (id) DO UPDATE SET last_poll_at = now(),
+    last_success_at = CASE WHEN EXCLUDED.last_error IS NULL THEN now() ELSE inbound_mailbox_status.last_success_at END,
+    last_error = EXCLUDED.last_error, last_fetched = EXCLUDED.last_fetched
+`
+
+type RecordMailboxPollParams struct {
+	Error   *string
+	Fetched int32
+}
+
+// A poll of the IMAP mailbox: error is NULL when it worked.
+func (q *Queries) RecordMailboxPoll(ctx context.Context, arg RecordMailboxPollParams) error {
+	_, err := q.db.Exec(ctx, recordMailboxPoll, arg.Error, arg.Fetched)
+	return err
 }
 
 const updateServiceDeskEmail = `-- name: UpdateServiceDeskEmail :one

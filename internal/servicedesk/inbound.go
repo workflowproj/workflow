@@ -558,7 +558,15 @@ func sentence(m string) string {
 
 // emailSettings shows a desk's email settings.
 func (s *Service) emailSettings(ctx context.Context, d dbq.ServiceDesk) (api.ServiceDeskEmail, error) {
-	out := api.ServiceDeskEmail{Address: d.EmailAddress, Senders: api.EmailSenders(d.EmailSenders), Receiving: s.Cfg.InboundEmail.Configured(), WebhookUrl: s.InboundEmailURL()}
+	in := s.Cfg.InboundEmail
+	out := api.ServiceDeskEmail{Address: d.EmailAddress, Senders: api.EmailSenders(d.EmailSenders), Receiving: in.Configured()}
+	if in.Webhook() {
+		u := s.InboundEmailURL()
+		out.WebhookUrl = &u
+	}
+	if in.IMAP.Host != "" {
+		out.Mailbox = &in.IMAP.Username
+	}
 	if d.EmailRequestTypeID != nil {
 		rt, err := s.Q.GetRequestType(ctx, *d.EmailRequestTypeID)
 		if err != nil && !db.IsNoRows(err) {
@@ -684,9 +692,27 @@ func (s *Service) Emails(ctx context.Context, actor *authz.Actor, ref string) ([
 // IncomingStatus reports how email reaches the desks (organisation admins).
 func (s *Service) IncomingStatus(ctx context.Context) (api.IncomingEmailStatus, error) {
 	c := s.Cfg.InboundEmail
-	out := api.IncomingEmailStatus{Receiving: c.Configured(), WebhookUrl: s.InboundEmailURL(), MaxSizeMb: int(c.MaxBytes >> 20)}
+	out := api.IncomingEmailStatus{Receiving: c.Configured(), Webhook: c.Webhook(), WebhookUrl: s.InboundEmailURL(), MaxSizeMb: int(c.MaxBytes >> 20)}
 	if c.AuthservID != "" {
 		out.TrustedAuthservId = &c.AuthservID
+	}
+	if m := c.IMAP; m.Host != "" {
+		box := &api.IncomingMailbox{
+			Host: m.Host, Port: m.Port, Tls: api.IncomingMailboxTls(m.TLS), Username: m.Username, Folder: m.Folder,
+			MarkRead: m.MarkRead, PollIntervalSeconds: int(m.PollInterval.Seconds()),
+		}
+		if !m.MarkRead {
+			box.ProcessedFolder = &m.ProcessedFolder
+		}
+		st, ok, err := s.mailboxStatus(ctx)
+		if err != nil {
+			return out, err
+		}
+		if ok {
+			fetched := int(st.LastFetched)
+			box.LastPollAt, box.LastSuccessAt, box.LastError, box.LastFetched = &st.LastPollAt, st.LastSuccessAt, st.LastError, &fetched
+		}
+		out.Mailbox = box
 	}
 	desks, err := s.Q.ListServiceDeskEmailAddresses(ctx)
 	if err != nil {

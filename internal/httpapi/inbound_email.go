@@ -28,7 +28,7 @@ import (
 // can be given in X-Envelope-To or ?to=; otherwise it is read from the message.
 func (s *Server) receiveEmail(w http.ResponseWriter, r *http.Request) {
 	cfg := s.Cfg.InboundEmail
-	if !cfg.Configured() {
+	if !cfg.Webhook() {
 		http.NotFound(w, r)
 		return
 	}

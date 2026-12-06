@@ -156,18 +156,28 @@ function EmailSection({ desk }: { desk: ServiceDesk }) {
         {e.receiving ? (
           e.address && (
             <Callout title="Forward the address's mail to Workflow">
-              <p>
-                Your mail service posts each email for {e.address} to this server&apos;s email webhook. Your Workflow administrator has the details (Deployment guide, &ldquo;Incoming
-                email&rdquo;).
-              </p>
-              <div className="mt-2">
-                <CopyField value={e.webhookUrl} label="Copy webhook address" />
-              </div>
+              {e.mailbox && (
+                <p>
+                  Workflow reads the mailbox <span className="font-medium text-ink">{e.mailbox}</span>: make mail for {e.address} reach it, as an alias or a forward.
+                </p>
+              )}
+              {e.webhookUrl && (
+                <>
+                  <p className={e.mailbox ? "mt-1" : undefined}>
+                    {e.mailbox ? "Or your" : "Your"} mail service posts each email for {e.address} to this server&apos;s email webhook. Your Workflow administrator has the details
+                    (Deployment guide, &ldquo;Incoming email&rdquo;).
+                  </p>
+                  <div className="mt-2">
+                    <CopyField value={e.webhookUrl} label="Copy webhook address" />
+                  </div>
+                </>
+              )}
             </Callout>
           )
         ) : (
           <Callout tone="warning" title="This server doesn't receive email yet">
-            You can save the settings now; nothing arrives until your Workflow administrator sets WFM_INBOUND_EMAIL_TOKEN and points a mail service at the server&apos;s email webhook.
+            You can save the settings now; nothing arrives until your Workflow administrator sets up incoming email: a mail service posting to the server&apos;s email webhook, or a mailbox
+            Workflow reads.
           </Callout>
         )}
         <Field label="Email address" hint="Leave empty to stop taking email. The desk's emails come from Workflow's own address, with this one to reply to." error={errs.emailAddress}>

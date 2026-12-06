@@ -313,6 +313,14 @@ type InboundEmail struct {
 	ProcessedAt *time.Time
 }
 
+type InboundMailboxStatus struct {
+	ID            int32
+	LastPollAt    time.Time
+	LastSuccessAt *time.Time
+	LastError     *string
+	LastFetched   int32
+}
+
 type Issue struct {
 	ID                       uuid.UUID
 	ProjectID                uuid.UUID

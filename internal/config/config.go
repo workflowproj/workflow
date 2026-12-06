@@ -214,10 +214,28 @@ type InboundEmail struct {
 	// that only names its request in the subject ("[HELP-12]") is matched to it when that
 	// server says DMARC passed.
 	AuthservID string
+	// IMAP is a mailbox the workers read email from, instead of or as well as the webhook.
+	IMAP InboundIMAP
 }
 
-// Configured reports whether service desks receive email.
-func (c InboundEmail) Configured() bool { return c.Token != "" }
+// InboundIMAP is a mailbox polled for email to service desks (WFM_INBOUND_IMAP_*).
+type InboundIMAP struct {
+	Host               string
+	Port               int
+	Username, Password string
+	TLS                string // tls, starttls or none
+	// Folder is read; each message taken is then moved to ProcessedFolder, or, with MarkRead,
+	// left in Folder marked as read (and only unread messages are taken).
+	Folder, ProcessedFolder string
+	MarkRead                bool
+	PollInterval            time.Duration
+}
+
+// Configured reports whether service desks receive email (by webhook or from a mailbox).
+func (c InboundEmail) Configured() bool { return c.Token != "" || c.IMAP.Host != "" }
+
+// Webhook reports whether mail services can post email to /hooks/email/inbound.
+func (c InboundEmail) Webhook() bool { return c.Token != "" }
 
 // Delivers reports whether email goes out through an SMTP server. Without one (WFM_SMTP_HOST
 // unset) messages are only logged and kept in memory, so nobody receives them.
@@ -366,7 +384,18 @@ func LoadFrom(get func(string) string) (*Config, error) {
 		Token:      e.str("WFM_INBOUND_EMAIL_TOKEN", ""),
 		MaxBytes:   int64(e.integer("WFM_INBOUND_EMAIL_MAX_MB", 40)) << 20,
 		AuthservID: strings.ToLower(e.str("WFM_INBOUND_EMAIL_AUTHSERV_ID", "")),
+		IMAP: InboundIMAP{
+			Host: e.str("WFM_INBOUND_IMAP_HOST", ""), Username: e.str("WFM_INBOUND_IMAP_USERNAME", ""), Password: e.str("WFM_INBOUND_IMAP_PASSWORD", ""),
+			TLS: e.str("WFM_INBOUND_IMAP_TLS", "tls"), Folder: e.str("WFM_INBOUND_IMAP_FOLDER", "INBOX"),
+			ProcessedFolder: e.str("WFM_INBOUND_IMAP_PROCESSED_FOLDER", "Workflow/Processed"), MarkRead: e.boolean("WFM_INBOUND_IMAP_MARK_READ", false),
+			PollInterval: e.duration("WFM_INBOUND_IMAP_POLL_INTERVAL", time.Minute),
+		},
 	}
+	defaultIMAPPort := 993
+	if c.InboundEmail.IMAP.TLS != "tls" {
+		defaultIMAPPort = 143
+	}
+	c.InboundEmail.IMAP.Port = e.integer("WFM_INBOUND_IMAP_PORT", defaultIMAPPort)
 	// Limits are on by default in production only, so development and tests are not throttled.
 	on := func(n int) int {
 		if c.Production {
@@ -428,6 +457,7 @@ func LoadFrom(get func(string) string) (*Config, error) {
 	if c.InboundEmail.MaxBytes < 1<<20 || c.InboundEmail.MaxBytes > 200<<20 {
 		e.errs = append(e.errs, errors.New("WFM_INBOUND_EMAIL_MAX_MB: must be between 1 and 200"))
 	}
+	e.errs = append(e.errs, validateIMAP(c)...)
 	if c.ExportMaxRows < 1 {
 		e.errs = append(e.errs, fmt.Errorf("WFM_EXPORT_MAX_ROWS: must be at least 1, got %d", c.ExportMaxRows))
 	}
@@ -545,3 +575,36 @@ func (c *Config) RunsHooks() bool { return c.Mode == ModeHooks || c.Mode == Mode
 
 // RunsWorker reports whether this process executes background jobs.
 func (c *Config) RunsWorker() bool { return c.Mode == ModeWorker || c.Mode == ModeAll }
+
+func validateIMAP(c *Config) []error {
+	m := c.InboundEmail.IMAP
+	if m.Host == "" {
+		return nil
+	}
+	var errs []error
+	if m.Username == "" || m.Password == "" {
+		errs = append(errs, errors.New("WFM_INBOUND_IMAP_USERNAME and WFM_INBOUND_IMAP_PASSWORD are required with WFM_INBOUND_IMAP_HOST"))
+	}
+	switch m.TLS {
+	case "tls", "starttls":
+	case "none":
+		if c.Production {
+			errs = append(errs, errors.New("WFM_INBOUND_IMAP_TLS=none sends the mailbox password unencrypted: use tls or starttls in production"))
+		}
+	default:
+		errs = append(errs, fmt.Errorf("WFM_INBOUND_IMAP_TLS: must be tls, starttls or none, got %q", m.TLS))
+	}
+	if m.Port <= 0 || m.Port > 65535 {
+		errs = append(errs, fmt.Errorf("WFM_INBOUND_IMAP_PORT: not a port: %d", m.Port))
+	}
+	if strings.TrimSpace(m.Folder) == "" {
+		errs = append(errs, errors.New("WFM_INBOUND_IMAP_FOLDER: must not be empty"))
+	}
+	if !m.MarkRead && (strings.TrimSpace(m.ProcessedFolder) == "" || strings.EqualFold(m.ProcessedFolder, m.Folder)) {
+		errs = append(errs, errors.New("WFM_INBOUND_IMAP_PROCESSED_FOLDER: must be a folder other than WFM_INBOUND_IMAP_FOLDER (or set WFM_INBOUND_IMAP_MARK_READ=true)"))
+	}
+	if m.PollInterval < 10*time.Second {
+		errs = append(errs, fmt.Errorf("WFM_INBOUND_IMAP_POLL_INTERVAL: must be at least 10s, got %s", m.PollInterval))
+	}
+	return errs
+}
