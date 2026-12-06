@@ -124,6 +124,8 @@ type Config struct {
 
 	S3                 S3
 	AttachmentMaxBytes int64
+	// ExportMaxRows is the most issues one CSV export holds.
+	ExportMaxRows int
 
 	WorkerConcurrency int
 	// WorkerPollInterval is how often workers look for new jobs. Behind a pooler, workers
@@ -320,6 +322,7 @@ func LoadFrom(get func(string) string) (*Config, error) {
 			UseSSL:    e.boolean("WFM_S3_USE_SSL", true),
 		},
 		AttachmentMaxBytes:      int64(e.integer("WFM_ATTACHMENT_MAX_MB", 25)) * 1024 * 1024,
+		ExportMaxRows:           e.integer("WFM_EXPORT_MAX_ROWS", 10000),
 		WorkerConcurrency:       e.integer("WFM_WORKER_CONCURRENCY", 10),
 		WorkerPollInterval:      e.duration("WFM_WORKER_POLL_INTERVAL", time.Second),
 		SCMReconcileInterval:    e.duration("WFM_SCM_RECONCILE_INTERVAL", 30*time.Minute),
@@ -395,6 +398,9 @@ func LoadFrom(get func(string) string) (*Config, error) {
 	}
 	if _, err := netmail.ParseAddress(c.SMTP.From); err != nil {
 		e.errs = append(e.errs, fmt.Errorf("WFM_SMTP_FROM: %v", err))
+	}
+	if c.ExportMaxRows < 1 {
+		e.errs = append(e.errs, fmt.Errorf("WFM_EXPORT_MAX_ROWS: must be at least 1, got %d", c.ExportMaxRows))
 	}
 	if c.EmailBatchWindow < time.Second {
 		e.errs = append(e.errs, fmt.Errorf("WFM_EMAIL_BATCH_WINDOW: must be at least 1s, got %s", c.EmailBatchWindow))

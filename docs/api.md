@@ -79,7 +79,19 @@ curl -X POST $WFM/api/v1/issues/PLAT-42/transitions -H "Authorization: Bearer $T
 # Search
 curl -G $WFM/api/v1/search -H "Authorization: Bearer $T" \
   --data-urlencode 'jql=project = PLAT AND sprint in openSprints() ORDER BY rank'
+
+# The same results as a spreadsheet
+curl -G $WFM/api/v1/search/export -H "Authorization: Bearer $T" -o issues.csv \
+  --data-urlencode 'jql=project = PLAT AND statusCategory = Done ORDER BY resolved DESC'
+
+# Change many issues at once, then follow it
+curl -X POST $WFM/api/v1/bulk-operations -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+  -d '{"action":"transition","jql":"project = PLAT AND labels = wontfix","transition":{"status":"Done"}}'
+curl $WFM/api/v1/bulk-operations/$ID -H "Authorization: Bearer $T"
 ```
+
+A bulk change runs in the background, one issue at a time, as the caller; issues it can't change
+are skipped with the reason. See [Search](search.md#change-many-issues-at-once).
 
 ## Timeline
 

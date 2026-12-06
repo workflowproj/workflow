@@ -60,6 +60,9 @@ var archiveExempt = map[string]string{
 	"createTimelineView": "own view", "updateTimelineView": "own view (keeps archived projects, see TestArchive)",
 	"deleteTimelineView": "own view", "createDashboard": "own view", "updateDashboard": "own view",
 	"deleteDashboard": "own view", "createFilter": "own view", "updateFilter": "own view", "deleteFilter": "own view",
+	// A bulk change belongs to the person who started it; each issue in an archived project is
+	// skipped with project_archived (TestBulkArchived).
+	"createBulkOperation": "per issue", "cancelBulkOperation": "own operation",
 	// The archive lifecycle itself (TestArchive).
 	"archiveProject": "lifecycle", "restoreProject": "lifecycle", "deleteProject": "lifecycle",
 }

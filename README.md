@@ -57,7 +57,8 @@ feature gates and no licence keys.
 - **Risks and decisions**: a risk register scored by likelihood × impact with a heat map, and a
   decision log with ADR export, in their own project tabs and out of sprint planning; work links
   to the risks it mitigates and the decisions it implements.
-- **Search**: a JQL-like query language compiled to SQL, with saved and shared filters.
+- **Search**: a JQL-like query language compiled to SQL, with saved and shared filters, bulk
+  changes to up to 1,000 results at a time (edit, change status, delete) and CSV export.
 - **Reports and dashboards**: lead and cycle time, burndown and burnup, velocity, cumulative flow
   and breakdowns, on personal and shared dashboards.
 - **Time tracking**: estimates, work logs, a burndown in hours and a timesheet.

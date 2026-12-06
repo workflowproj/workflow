@@ -19,7 +19,8 @@ import (
 // never the actor, customers or service accounts. In a service project only agents can browse,
 // so internal notes reach agents only. Mentions written in the help centre notify nobody.
 func (s *Service) notifyMentions(ctx context.Context, q *dbq.Queries, actor *authz.Actor, p dbq.Project, i dbq.Issue, before, after string) ([]uuid.UUID, error) {
-	if actor.Type == authz.ActorPortal {
+	// A quiet bulk change notifies nobody, the people its comment mentions included.
+	if actor.Type == authz.ActorPortal || actor.Quiet {
 		return nil, nil
 	}
 	var to []uuid.UUID

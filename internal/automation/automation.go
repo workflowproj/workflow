@@ -316,14 +316,21 @@ func (s *Service) HandleDomainEvent(ctx context.Context, ev jobs.DomainEvent) er
 	if len(ev.Data) > 0 {
 		_ = json.Unmarshal(ev.Data, &data)
 	}
-	if err := s.notifyForEvent(ctx, ev, data); err != nil {
-		s.Log.Warn("notifications failed", "event", ev.Event, "error", err)
+	// A quiet change (a bulk change with notifications off) tells no one: no notifications and
+	// no chat messages. Webhooks and rules still run.
+	quiet, _ := data["quiet"].(bool)
+	if !quiet {
+		if err := s.notifyForEvent(ctx, ev, data); err != nil {
+			s.Log.Warn("notifications failed", "event", ev.Event, "error", err)
+		}
 	}
 	if err := s.dispatchWebhooks(ctx, ev, data); err != nil {
 		return err
 	}
-	if err := s.dispatchChat(ctx, ev, data); err != nil {
-		return err
+	if !quiet {
+		if err := s.dispatchChat(ctx, ev, data); err != nil {
+			return err
+		}
 	}
 	return s.runRules(ctx, ev, data)
 }

@@ -125,6 +125,29 @@ type BoardColumn struct {
 	WipLimit  *int32
 }
 
+type BulkOperation struct {
+	ID              uuid.UUID
+	ActorID         uuid.UUID
+	Action          string
+	Params          json.RawMessage
+	Notify          bool
+	Jql             *string
+	IssueIds        []uuid.UUID
+	Total           int32
+	Cursor          int32
+	Succeeded       int32
+	Skipped         int32
+	Problems        json.RawMessage
+	Status          string
+	Error           *string
+	Seq             int32
+	Rescues         int32
+	CancelRequested bool
+	HeartbeatAt     time.Time
+	CreatedAt       time.Time
+	FinishedAt      *time.Time
+}
+
 type ChatChannel struct {
 	ID            uuid.UUID
 	ProjectID     uuid.UUID
