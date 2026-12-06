@@ -279,6 +279,39 @@ func TestBulkQuiet(t *testing.T) {
 	eq(t, quiet, 2, "both transitions delivered")
 }
 
+// An archived project is read-only: a bulk change skips its issues and says why, and leaves
+// them out of "all matching".
+func TestBulkArchived(t *testing.T) {
+	e := newEnv(t)
+	ada := e.login("ada@example.com", "Ada")
+	ada.createProject("ARC", "kanban")
+	ada.createProject("LIVE", "kanban")
+	ada.createIssue("ARC", "task", "Shelved", nil)
+	ada.createIssue("LIVE", "task", "Current", nil)
+	ada.must("POST", "/api/v1/projects/ARC/archive", nil, 200, nil)
+
+	for _, body := range []obj{
+		{"action": "edit", "edit": obj{"priority": "high"}},
+		{"action": "transition", "transition": obj{"status": "Done"}},
+		{"action": "delete"},
+	} {
+		body["issueKeys"] = []string{"ARC-1"}
+		op := ada.bulk(body)
+		eq(t, str(op, "status"), "done", str(body, "action")+": finished")
+		eq(t, count(op, "succeeded"), 0, str(body, "action")+": nothing changed")
+		sameStrings(t, skips(op), []string{"ARC-1 project_archived"}, str(body, "action")+": skipped, with the reason")
+	}
+	shelved := ada.issue("ARC-1")
+	eq(t, str(shelved, "priority"), "medium", "priority as it was")
+	eq(t, str(shelved, "status", "category"), "todo", "status as it was")
+
+	// By query, archived projects aren't matched at all.
+	op := ada.bulk(obj{"action": "edit", "jql": "priority = medium", "edit": obj{"priority": "low"}})
+	eq(t, count(op, "total"), 1, "only the active project's issue")
+	eq(t, str(ada.issue("LIVE-1"), "priority"), "low", "changed")
+	eq(t, str(ada.issue("ARC-1"), "priority"), "medium", "untouched")
+}
+
 func TestBulkResumeAndCancel(t *testing.T) {
 	e := newEnv(t)
 	ada := e.login("ada@example.com", "Ada")

@@ -166,7 +166,8 @@ The change runs in the background, one issue at a time, as you: each issue gets 
 permission checks, validation, history ("Ada via bulk change") and events as changing it by hand,
 and webhooks and automation rules run as usual. An issue that can't be changed (you may not edit
 it, its workflow has no way into the status, a sub-task can't change sprint on its own, the
-transition needs a field) is skipped with the reason, and the rest carry on. A parent is changed
+transition needs a field, or its project is [archived](projects.md)) is skipped with the reason,
+and the rest carry on. A parent is changed
 before its sub-tasks, so sub-tasks follow their parent into a sprint.
 
 A progress window shows how far it has got, with **Stop** (the issues done so far stay done). You
