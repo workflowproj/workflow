@@ -133,6 +133,10 @@ func (s *Service) RemoveProgrammeTeam(ctx context.Context, actor *authz.Actor, r
 	if err != nil {
 		return 0, apperr.NotFound("team")
 	}
+	// Removing a team unlinks its epics, and an archived project's issues don't change.
+	if team.ArchivedAt != nil {
+		return 0, ArchivedError(team)
+	}
 	unlinked := 0
 	err = s.tx(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
 		before, err := q.ProgrammeCrossProjectChildren(ctx, prog.ID)

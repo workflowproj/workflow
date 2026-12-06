@@ -47,7 +47,9 @@ func (s *Service) searchEnv(ctx context.Context, q *dbq.Queries, actor *authz.Ac
 		}
 		env.VisibleProjects = func() ([]uuid.UUID, error) { return ids, nil }
 	default:
-		env.VisibleProjects = func() ([]uuid.UUID, error) { return s.BrowsableProjectIDs(ctx, actor) }
+		// Archived projects count: their issues are still readable, and a key in one has to resolve
+		// for the project's own issue list and for progress under an archived epic.
+		env.VisibleProjects = func() ([]uuid.UUID, error) { return s.AllBrowsableProjectIDs(ctx, actor) }
 	}
 	for _, d := range defs {
 		env.CustomFields = append(env.CustomFields, search.CustomField{Key: d.Key, Name: d.Name, Type: d.Type})

@@ -336,6 +336,11 @@ func TestArchive(t *testing.T) {
 	}
 	bob.get("/api/v1/search?jql="+url.QueryEscape("project = ARC ORDER BY key")+"&includeArchived=true", &res)
 	eq(t, len(res.Issues), 4, "the project's own issue list")
+	// An issue key in the query resolves in the archived project too, for members as for admins.
+	bob.get("/api/v1/search?jql="+url.QueryEscape(`issue in linkedIssues("`+f.other+`") AND project = ARC`)+"&includeArchived=true", &res)
+	if len(res.Issues) != 1 || str(res.Issues[0], "key") != f.story {
+		t.Fatalf("a key in an archived project: %v", keys(res.Issues))
+	}
 
 	// Every write is refused, for org admins too, with a problem that says how to get it back.
 	for _, row := range archiveRows(f) {
@@ -434,4 +439,20 @@ func TestArchiveBackground(t *testing.T) {
 	eq(t, slaNotes(), 0, "no breach notification while archived")
 	ada.must("POST", "/api/v1/projects/HELP/restore", nil, 200, nil)
 	eq(t, slaNotes(), 0, "and none on restore")
+}
+
+// An archived team stays in its programme: taking it out would unlink its epics.
+func TestArchivedTeamStaysInItsProgramme(t *testing.T) {
+	e := newEnv(t)
+	ada := e.login("ada@example.com", "Ada")
+	ada.createProject("PRG", "programme")
+	ada.createProject("TEAM", "kanban")
+	ada.must("POST", "/api/v1/projects/PRG/programme/teams", obj{"projectKey": "TEAM"}, 201, nil)
+	ada.must("POST", "/api/v1/projects/TEAM/archive", nil, 200, nil)
+	r := ada.do("DELETE", "/api/v1/projects/PRG/programme/teams/TEAM", nil)
+	eq(t, r.Status, http.StatusConflict, "remove an archived team: "+string(r.Body))
+	eq(t, str(r.JSON(), "code"), "project_archived", "the problem code")
+	eq(t, e.count(`SELECT count(*) FROM audit_events WHERE action = 'programme.team_remove'`), 0, "nothing removed")
+	ada.must("POST", "/api/v1/projects/TEAM/restore", nil, 200, nil)
+	ada.must("DELETE", "/api/v1/projects/PRG/programme/teams/TEAM", nil, 200, nil)
 }
