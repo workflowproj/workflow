@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -20,7 +21,8 @@ const exportChunk = 500
 
 // exportSearch writes the issues a query matches as CSV (GET /api/v1/search/export). The ids are
 // found once up front, so a query matching too many fails before anything is sent; the issues
-// are then loaded a chunk at a time.
+// are then loaded a chunk at a time. includeArchived=true searches archived projects too, as
+// GET /search does (an archived project's own Issues tab).
 func (s *Server) exportSearch(w http.ResponseWriter, r *http.Request) {
 	a := identity.ActorFrom(r.Context())
 	if a == nil {
@@ -33,7 +35,9 @@ func (s *Server) exportSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	max := s.Cfg.ExportMaxRows
-	ids, total, err := s.Tracker.SearchIDs(ctx, a, r.URL.Query().Get("jql"), max+1)
+	q := r.URL.Query()
+	includeArchived, _ := strconv.ParseBool(q.Get("includeArchived"))
+	ids, total, err := s.Tracker.SearchIDs(ctx, a, q.Get("jql"), max+1, includeArchived)
 	if err != nil {
 		WriteProblem(s.Log, w, r, err)
 		return

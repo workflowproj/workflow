@@ -25,9 +25,11 @@ export const createBulkOperation = (body: BulkInput) => unwrap(api.POST("/bulk-o
 
 export const cancelBulkOperation = (id: string) => unwrap(api.POST("/bulk-operations/{operationId}/cancel", { params: { path: { operationId: id } } }));
 
-/** exportUrl is the CSV download of a query's results. */
-export function exportUrl(jql: string) {
-  return `/api/v1/search/export?${new URLSearchParams({ jql })}`;
+/** exportUrl is the CSV download of a query's results; `includeArchived` as for the search. */
+export function exportUrl(jql: string, includeArchived = false) {
+  const params = new URLSearchParams({ jql });
+  if (includeArchived) params.set("includeArchived", "true");
+  return `/api/v1/search/export?${params}`;
 }
 
 const verbs: Record<BulkOperation["action"], [string, string]> = {

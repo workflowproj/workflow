@@ -266,7 +266,7 @@ func (s *Service) issues(ctx context.Context, actor *authz.Actor, in Input) ([]i
 		}
 		return out, nil
 	case in.JQL != "":
-		ids, total, err := s.Tracker.SearchIDs(ctx, actor, in.JQL, s.Max+1)
+		ids, total, err := s.Tracker.SearchIDs(ctx, actor, in.JQL, s.Max+1, false) // archived projects can't change
 		if err != nil {
 			return nil, err
 		}
