@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Globe, Lock, Scale, ShieldAlert, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Globe, Lock, Scale, ShieldAlert, Trash2 } from "lucide-react";
 import { api, ApiError, unwrap, type Schemas } from "@/api/client";
 import { useProject } from "@/api/queries";
 import type { User } from "@/api/types";
@@ -10,6 +10,7 @@ import { ErrorBox } from "@/components/ErrorBox";
 import { UserPicker } from "@/components/UserPicker";
 import { Callout, SettingsSection, Switch } from "@/features/settings/common";
 import { rolesQuery } from "@/features/settings/queries";
+import { ArchiveProjectDialog, archivedNote, useProjectArchive } from "@/features/projects/archive";
 import { cn } from "@/lib/cn";
 
 const route = getRouteApi("/app/projects/$projectKey/settings/");
@@ -21,7 +22,62 @@ export function GeneralSettings() {
   const { data: project, isLoading, error } = useProject(projectKey);
   if (isLoading) return <PageSpinner />;
   if (error || !project) return <ErrorBox error={error ?? new Error("Project not found")} />;
+  if (project.archivedAt) return <ArchivedGeneral project={project} />;
   return <GeneralForm key={project.id + project.key} project={project} />;
+}
+
+/** ArchivedGeneral is General for an archived project: read-only, with Restore and Delete. */
+function ArchivedGeneral({ project }: { project: Project }) {
+  const { restore } = useProjectArchive(project);
+  const [deleting, setDeleting] = useState(false);
+  return (
+    <div className="flex max-w-3xl flex-col gap-6">
+      <PageHeader title="General" subtitle="This project is archived: its settings can't change until it's restored." />
+      <SettingsSection title="Details">
+        <dl className="grid gap-x-6 gap-y-3 p-4 text-sm sm:grid-cols-[10rem_1fr]">
+          <dt className="text-muted">Name</dt>
+          <dd>{project.name}</dd>
+          <dt className="text-muted">Key</dt>
+          <dd className="font-mono">{project.key}</dd>
+          <dt className="text-muted">Lead</dt>
+          <dd>{project.lead?.displayName ?? "None"}</dd>
+          <dt className="text-muted">Access</dt>
+          <dd>{project.access === "open" ? "Open to the organisation" : "Private"}</dd>
+          {project.description && (
+            <>
+              <dt className="text-muted">Description</dt>
+              <dd className="whitespace-pre-wrap">{project.description}</dd>
+            </>
+          )}
+        </dl>
+      </SettingsSection>
+      <SettingsSection title="Archived">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div>
+            <p className="text-sm font-medium">Restore this project</p>
+            <p className="text-[13px] text-muted">
+              {archivedNote(project)} Restoring it puts it back in lists and search and lets people change it again.
+            </p>
+          </div>
+          <Button variant="primary" icon={<ArchiveRestore className="size-4" />} loading={restore.isPending} onClick={() => restore.mutate()}>
+            Restore project
+          </Button>
+        </div>
+      </SettingsSection>
+      <SettingsSection title={<span className="text-danger">Danger zone</span>} className="border-danger/30">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div>
+            <p className="text-sm font-medium">Delete this project</p>
+            <p className="text-[13px] text-muted">Deletes its issues, boards, sprints, releases, workflows and automation. This cannot be undone.</p>
+          </div>
+          <Button variant="danger" icon={<Trash2 className="size-4" />} onClick={() => setDeleting(true)}>
+            Delete project
+          </Button>
+        </div>
+      </SettingsSection>
+      <DeleteProjectDialog open={deleting} onClose={() => setDeleting(false)} project={project} />
+    </div>
+  );
 }
 
 function GeneralForm({ project }: { project: Project }) {
@@ -36,6 +92,7 @@ function GeneralForm({ project }: { project: Project }) {
   const [access, setAccess] = useState(project.access);
   const [openRole, setOpenRole] = useState(project.openRoleKey ?? "member");
   const [deleting, setDeleting] = useState(false);
+  const [archiving, setArchiving] = useState(false);
 
   const patch: Schemas["ProjectPatch"] = {};
   if (name.trim() !== project.name) patch.name = name.trim();
@@ -182,6 +239,15 @@ function GeneralForm({ project }: { project: Project }) {
       <RisksDecisionsSection project={project} />
 
       <SettingsSection title={<span className="text-danger">Danger zone</span>} className="border-danger/30">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-4">
+          <div>
+            <p className="text-sm font-medium">Archive this project</p>
+            <p className="text-[13px] text-muted">Makes it read-only and hides it from lists and search. Nothing is deleted, and you can restore it.</p>
+          </div>
+          <Button icon={<Archive className="size-4" />} onClick={() => setArchiving(true)}>
+            Archive project
+          </Button>
+        </div>
         <div className="flex flex-wrap items-center justify-between gap-3 p-4">
           <div>
             <p className="text-sm font-medium">Delete this project</p>
@@ -192,6 +258,7 @@ function GeneralForm({ project }: { project: Project }) {
           </Button>
         </div>
       </SettingsSection>
+      <ArchiveProjectDialog open={archiving} onClose={() => setArchiving(false)} project={project} />
       <DeleteProjectDialog open={deleting} onClose={() => setDeleting(false)} project={project} />
     </div>
   );

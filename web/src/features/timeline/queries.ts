@@ -32,7 +32,8 @@ export function useEpicProgress(epicKeys: string[]) {
       const jql = `parent in (${keys.join(", ")})`;
       const children: Issue[] = [];
       for (let offset = 0; offset < 2000; offset += 500) {
-        const page = await unwrap(api.GET("/search", { params: { query: { jql, limit: 500, offset } } }));
+        // The epics are already on screen, so count their children even in an archived project.
+        const page = await unwrap(api.GET("/search", { params: { query: { jql, limit: 500, offset, includeArchived: true } } }));
         children.push(...page.issues);
         if (children.length >= page.total || page.issues.length === 0) break;
       }

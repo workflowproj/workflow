@@ -15,11 +15,15 @@ export const filtersQuery = queryOptions({
   staleTime: 30_000,
 });
 
-/** searchResultsQuery pages through GET /search; keys share the ["search", jql] prefix. */
-export const searchResultsQuery = (jql: string) =>
+/**
+ * searchResultsQuery pages through GET /search; keys share the ["search", jql] prefix.
+ * `includeArchived` searches archived projects too (an archived project's own Issues tab).
+ */
+export const searchResultsQuery = (jql: string, includeArchived = false) =>
   infiniteQueryOptions({
-    queryKey: ["search", jql, "navigator"],
-    queryFn: ({ pageParam }) => unwrap(api.GET("/search", { params: { query: { jql, limit: PAGE_SIZE, offset: pageParam } } })),
+    queryKey: ["search", jql, "navigator", includeArchived],
+    queryFn: ({ pageParam }) =>
+      unwrap(api.GET("/search", { params: { query: { jql, limit: PAGE_SIZE, offset: pageParam, includeArchived: includeArchived || undefined } } })),
     initialPageParam: 0,
     getNextPageParam: (last) => (last.offset + last.issues.length < last.total ? last.offset + last.issues.length : undefined),
     placeholderData: keepPreviousData,

@@ -64,6 +64,9 @@ only its settings: every gadget loads its data with the viewer's own access, so 
 issues from projects they can't browse. Only the owner (or an organisation admin) can change a
 dashboard; others can make a copy.
 
+Charts and sprint gadgets that name an archived project still show it. Issue-list gadgets search,
+so they leave it out ([projects.md](projects.md)).
+
 ## API
 
 | Endpoint | |

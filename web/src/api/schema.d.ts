@@ -1253,10 +1253,45 @@ export interface paths {
         get: operations["getProject"];
         put?: never;
         post?: never;
+        /** @description Project administrators can delete a project, archived or not. */
         delete: operations["deleteProject"];
         options?: never;
         head?: never;
         patch: operations["updateProject"];
+        trace?: never;
+    };
+    "/projects/{projectKey}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Archive a project (project administrators): it becomes read-only and leaves project lists, pickers and search. Its issues, boards and reports stay readable to the people who could browse it; scheduled automation and SLA notifications pause, its help centre takes no replies, and Git activity isn't linked to it. Every change is refused with 409 project_archived until it is restored. */
+        post: operations["archiveProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectKey}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Restore an archived project (its project administrators). Missed scheduled rules and SLA breach notifications aren't replayed. Restoring an active project does nothing. */
+        post: operations["restoreProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/projects/{projectKey}/members": {
@@ -2107,6 +2142,96 @@ export interface paths {
         get: operations["getSearchMetadata"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/search/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The issues a query matches, as a CSV file
+         * @description One row per issue, in the query's order, with the columns key, project, type, summary,
+         *     status, status category, priority, assignee, reporter, labels, sprint, fix versions,
+         *     story points, start date, due date, created, updated, resolved and parent. UTF-8 with a
+         *     byte order mark and CRLF line endings, so spreadsheets open it as is; lists are joined
+         *     with "; ", timestamps are RFC 3339 UTC, and cells that a spreadsheet would run as a
+         *     formula are prefixed with an apostrophe. At most WFM_EXPORT_MAX_ROWS issues (10,000 by
+         *     default): a query matching more answers 422 `too_many` before anything is sent.
+         */
+        get: operations["exportSearch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bulk-operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your last ten bulk changes, newest first */
+        get: operations["listBulkOperations"];
+        put?: never;
+        /**
+         * Edit, transition or delete many issues at once
+         * @description Changes up to 1,000 issues, chosen by key or by a query, in the background: poll
+         *     `GET /bulk-operations/{id}` for progress. Each issue is changed as you, with the same
+         *     permission checks and validation as changing it by hand; issues that can't be changed are
+         *     skipped and listed with the reason. One bulk change per person runs at a time (409
+         *     `bulk_in_progress`). `notify: false` (no notifications, emails or chat messages; webhooks
+         *     and automation rules still run) needs admin of every project involved.
+         */
+        post: operations["createBulkOperation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bulk-operations/{operationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operationId: string;
+            };
+            cookie?: never;
+        };
+        /** A bulk change's progress and the issues it skipped */
+        get: operations["getBulkOperation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bulk-operations/{operationId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operationId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop a bulk change after the issue in hand; changes made so far stay */
+        post: operations["cancelBulkOperation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3563,7 +3688,16 @@ export interface components {
             risksDecisions: boolean;
             /** Format: date-time */
             createdAt: string;
+            /** @description The caller's permissions in effect (only project.browse while the project is archived) */
             myPermissions: string[];
+            /**
+             * Format: date-time
+             * @description Set while the project is archived (read-only)
+             */
+            archivedAt?: string;
+            archivedBy?: components["schemas"]["User"];
+            /** @description The caller may restore (or delete) this archived project */
+            canRestore?: boolean;
         };
         /** @enum {string} */
         ProjectAccess: "open" | "private";
@@ -4426,6 +4560,8 @@ export interface components {
             id: string;
             key: string;
             name: string;
+            /** @description The project is archived (read-only) */
+            archived?: boolean;
         };
         IssueProgress: {
             total: number;
@@ -4475,6 +4611,84 @@ export interface components {
              * @description Seconds
              */
             remainingEstimate?: number;
+        };
+        /** @description The issues by key or by query (one of the two), and what to do to them. */
+        BulkOperationInput: {
+            /** @enum {string} */
+            action: "edit" | "transition" | "delete";
+            issueKeys?: string[];
+            /** @description A query matching at most 1,000 issues */
+            jql?: string;
+            /**
+             * @description false notifies nobody; needs admin of every project involved
+             * @default true
+             */
+            notify?: boolean;
+            edit?: components["schemas"]["BulkEdit"];
+            transition?: components["schemas"]["BulkTransition"];
+        };
+        /** @description Fields to change; those left out stay as they are. Sprint and fix versions need issues of one project. */
+        BulkEdit: {
+            priority?: components["schemas"]["Priority"];
+            /**
+             * Format: uuid
+             * @description null unassigns
+             */
+            assigneeId?: string | null;
+            /**
+             * Format: uuid
+             * @description null moves the issues to the backlog
+             */
+            sprintId?: string | null;
+            /**
+             * Format: date
+             * @description null clears it
+             */
+            dueDate?: string | null;
+            labelsAdd?: string[];
+            labelsRemove?: string[];
+            /** @description Fix versions to add */
+            releaseIdsAdd?: string[];
+            /** @description Fix versions to remove */
+            releaseIdsRemove?: string[];
+        };
+        BulkTransition: {
+            /** @description The status to move the issues into, by name; issues already in it are left alone */
+            status: string;
+            /** @description Added with each transition; also fills a transition screen that asks for a comment */
+            comment?: string;
+        };
+        BulkOperation: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            action: "edit" | "transition" | "delete";
+            /** @enum {string} */
+            status: "running" | "done" | "cancelled" | "failed";
+            total: number;
+            /** @description Issues handled so far (changed, already as asked, or skipped) */
+            processed: number;
+            /** @description Issues changed, or already as asked */
+            succeeded: number;
+            skipped: number;
+            /** @description The issues skipped, and why */
+            problems: components["schemas"]["BulkProblem"][];
+            notify: boolean;
+            jql?: string;
+            edit?: components["schemas"]["BulkEdit"];
+            transition?: components["schemas"]["BulkTransition"];
+            /** @description Why the change stopped, when it failed */
+            error?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            finishedAt?: string;
+        };
+        BulkProblem: {
+            issueKey: string;
+            /** @description The error code changing the issue answered, such as forbidden, transition_not_available or screen_required */
+            code: string;
+            message: string;
         };
         IssuePatch: {
             /** @description Expected current version (optimistic locking) */
@@ -4941,6 +5155,13 @@ export interface components {
         SearchMetadata: {
             fields: components["schemas"]["SearchField"][];
             functions: string[];
+            /** @description The most issues an export or a bulk change can cover */
+            limits: {
+                /** @description Rows in a CSV export (WFM_EXPORT_MAX_ROWS) */
+                exportRows: number;
+                /** @description Issues in one bulk change */
+                bulkIssues: number;
+            };
         };
         SearchField: {
             name: string;
@@ -4974,10 +5195,12 @@ export interface components {
             shared: boolean;
             mine: boolean;
             owner: components["schemas"]["User"];
-            /** @description The timeline's projects that the caller can browse, in its order */
+            /** @description The timeline's active projects that the caller can browse, in its order */
             projects: components["schemas"]["ProjectRef"][];
             /** @description How many of the timeline's projects the caller can't browse */
             hiddenProjects: number;
+            /** @description How many of the timeline's projects are archived (they stay in it and show again when restored) */
+            archivedProjects?: number;
         };
         TimelineViewInput: {
             name: string;
@@ -5035,7 +5258,7 @@ export interface components {
          */
         EmailDelivery: "immediate" | "digest" | "off";
         EmailNotificationPreference: {
-            /** @description Notification kind: assigned, commented, transitioned or automation */
+            /** @description Notification kind: assigned, mentioned, commented, transitioned, automation, sla, requests or approvals */
             kind: string;
             label: string;
             description: string;
@@ -6167,6 +6390,8 @@ export interface components {
             approvals: components["schemas"]["Approval"][];
             participants: components["schemas"]["PortalPerson"][];
             canComment: boolean;
+            /** @description The help centre is closed (its service project is archived). The request can be read, but replies, files and approval decisions are refused. */
+            closed: boolean;
         };
         PortalCommentInput: {
             body: string;
@@ -8320,7 +8545,10 @@ export interface operations {
     };
     listProjects: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description true lists only the archived projects the caller can browse; otherwise only active projects are listed */
+                archived?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8427,6 +8655,54 @@ export interface operations {
         };
         responses: {
             /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    archiveProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project key (or id) */
+                projectKey: components["parameters"]["ProjectKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archived */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    restoreProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project key (or id) */
+                projectKey: components["parameters"]["ProjectKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -10293,6 +10569,8 @@ export interface operations {
         parameters: {
             query?: {
                 jql?: string;
+                /** @description Also search archived projects the caller can browse (an archived project's own issue list) */
+                includeArchived?: boolean;
                 limit?: components["parameters"]["Limit"];
                 offset?: components["parameters"]["Offset"];
             };
@@ -10330,6 +10608,121 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchMetadata"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    exportSearch: {
+        parameters: {
+            query?: {
+                jql?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `text/csv` attachment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listBulkOperations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bulk changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkOperation"][];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createBulkOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkOperationInput"];
+            };
+        };
+        responses: {
+            /** @description Started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkOperation"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getBulkOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bulk change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkOperation"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    cancelBulkOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stop requested */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkOperation"];
                 };
             };
             default: components["responses"]["Problem"];

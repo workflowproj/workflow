@@ -26,6 +26,9 @@ func event(n pending, loc *time.Location, layout string) Event {
 	case "commented":
 		e.What = "Commented"
 		e.Excerpt = Excerpt(n.Body, excerptLength)
+	case "mentioned":
+		e.What = "Mentioned you"
+		e.Excerpt = Excerpt(n.Body, excerptLength)
 	default:
 		e.What = n.Body
 		if e.What == "" {
@@ -50,6 +53,8 @@ func headline(key string, events []pending) string {
 		return who + " assigned " + key + " to you"
 	case "commented":
 		return who + " commented on " + key
+	case "mentioned":
+		return who + " mentioned you on " + key
 	case "transitioned":
 		return who + " changed the status of " + key
 	case "automation":
@@ -112,6 +117,11 @@ func reason(r recipient, g *issueGroup) string {
 		return "You're receiving this because you reported " + g.key + "."
 	case g.watching:
 		return "You're receiving this because you're watching " + g.key + "."
+	}
+	for _, n := range g.events {
+		if n.Kind == "mentioned" {
+			return "You're receiving this because " + actorName(n) + " mentioned you on " + g.key + "."
+		}
 	}
 	return "You're receiving this because an automation rule in " + g.issue.ProjectName + " notifies you."
 }

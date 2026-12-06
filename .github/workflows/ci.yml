@@ -139,6 +139,10 @@ jobs:
           kubectl kustomize deploy/k3d/keycloak > rendered/k3d-keycloak.yaml
           kubeconform -strict -summary -kubernetes-version 1.33.0 rendered/k3d-keycloak.yaml
           echo "::endgroup::"
+          echo "::group::k3d fake Jira"
+          kubectl kustomize deploy/k3d/fakejira > rendered/k3d-fakejira.yaml
+          kubeconform -strict -summary -kubernetes-version 1.33.0 rendered/k3d-fakejira.yaml
+          echo "::endgroup::"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -169,10 +173,23 @@ jobs:
           docker load -i "${{ runner.temp }}/wfm-image.tar"
           docker run --rm "${IMAGE}:ci" version
           docker image inspect "${IMAGE}:ci" --format 'user={{.Config.User}} size={{.Size}}'
+      # The fake Jira site the e2e job's import test talks to (deploy/k3d/fakejira). It shares the
+      # Go stage, and its module cache, with the image above.
+      - name: Build the fake Jira (e2e only)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: fakejira
+          push: false
+          tags: fakejira:ci
+          cache-from: type=gha
+          outputs: type=docker,dest=${{ runner.temp }}/fakejira-image.tar
       - uses: actions/upload-artifact@v7
         with:
           name: wfm-image
-          path: ${{ runner.temp }}/wfm-image.tar
+          path: |
+            ${{ runner.temp }}/wfm-image.tar
+            ${{ runner.temp }}/fakejira-image.tar
           retention-days: 1
 
   e2e:
@@ -211,8 +228,9 @@ jobs:
       - name: Create an ephemeral k3d cluster
         run: |
           docker load -i "${{ runner.temp }}/wfm-image.tar"
+          docker load -i "${{ runner.temp }}/fakejira-image.tar"
           k3d cluster create --config deploy/k3d/cluster.yaml
-          k3d image import --cluster wfm "${IMAGE}:ci"
+          k3d image import --cluster wfm "${IMAGE}:ci" fakejira:ci
           kubectl wait --for=condition=Ready nodes --all --timeout=120s
       - name: Deploy Keycloak (sign-in, directory sync, API tokens)
         # Starts while the operator installs; the app is installed once it is ready. The CoreDNS
@@ -220,6 +238,8 @@ jobs:
         run: |
           kubectl apply -k deploy/k3d/keycloak
           kubectl -n kube-system rollout restart deployment/coredns
+      - name: Deploy the fake Jira (import wizard test)
+        run: kubectl apply -k deploy/k3d/fakejira
       - name: Install the CloudNativePG operator
         run: |
           kubectl apply --server-side -f "${CNPG_MANIFEST}"
@@ -228,6 +248,7 @@ jobs:
         run: |
           kubectl -n keycloak rollout status deployment/keycloak --timeout=5m
           kubectl -n kube-system rollout status deployment/coredns --timeout=2m
+          kubectl -n fakejira rollout status deployment/fakejira --timeout=2m
           for i in $(seq 1 30); do
             curl -sf -H 'Host: keycloak.localhost:8081' http://localhost:8081/realms/wfm/.well-known/openid-configuration | jq -e '.issuer == "http://keycloak.localhost:8081/realms/wfm"' && exit 0
             sleep 2
@@ -305,6 +326,8 @@ jobs:
         working-directory: web
         env:
           E2E_BASE_URL: http://localhost:8080
+          # Typed into the import wizard; only the app's pods call it (deploy/k3d/fakejira).
+          E2E_FAKE_JIRA: http://fakejira.fakejira.svc:8599
           CI: "true"
         run: |
           npm ci
@@ -323,6 +346,7 @@ jobs:
           kubectl -n wfm logs job/wfm-migrate --tail=200 || true
           kubectl -n cnpg-system logs deployment/cnpg-controller-manager --tail=100 || true
           kubectl -n keycloak logs deployment/keycloak --tail=200 || true
+          kubectl -n fakejira logs deployment/fakejira --tail=100 || true
           kubectl get events -A --sort-by=.lastTimestamp | tail -80 || true
       - uses: actions/upload-artifact@v7
         if: failure()

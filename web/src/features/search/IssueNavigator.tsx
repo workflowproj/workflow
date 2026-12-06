@@ -1,17 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useReducer, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Code2, Filter, Rows3, Save, Search, TriangleAlert } from "lucide-react";
+import { Code2, Download, Filter, Rows3, Save, Search, TriangleAlert } from "lucide-react";
 import { ApiError } from "@/api/client";
-import { Button, Popover } from "@/components/ui";
+import { useMe } from "@/api/queries";
+import { Button, Popover, useToast } from "@/components/ui";
 import { ErrorBox } from "@/components/ErrorBox";
 import { IssueDrawer } from "@/features/issues/IssueDrawer";
 import { cn } from "@/lib/cn";
 import { BasicFilters } from "./BasicFilters";
+import { exportUrl } from "./bulk-api";
+import { BulkBar } from "./BulkBar";
+import { BulkProgress, RunningBulkNotice } from "./BulkProgress";
 import { JqlEditor, type JqlError } from "./JqlEditor";
 import { buildJql, parseBasic, runeOffsetToIndex, splitOrderBy, toggleSort, type BasicFilters as Filters } from "./jql";
 import { ResultsTable } from "./ResultsTable";
 import { FiltersPanel, SaveFilterDialog, sameJql, type SavedFilter } from "./SavedFilters";
-import { filtersQuery, searchResultsQuery } from "./search-api";
+import { filtersQuery, searchMetadataQuery, searchResultsQuery } from "./search-api";
+import { emptySelection, selectionReducer } from "./selection";
 
 export type NavigatorSearch = { jql?: string; filter?: string; issue?: string };
 
@@ -40,15 +45,18 @@ function useMode(): [Mode, (m: Mode) => void] {
 /**
  * IssueNavigator is the issue search: basic filters or a JQL editor, sortable results, saved
  * filters and the issue drawer. Its state lives in the URL (`jql`, `filter`, `issue`) so
- * searches can be shared; `onSearch` writes it back. `projectKey` scopes the default query.
+ * searches can be shared; `onSearch` writes it back. `projectKey` scopes the default query;
+ * `includeArchived` searches archived projects too.
  */
 export function IssueNavigator({
   projectKey,
   search,
   onSearch,
   title,
+  includeArchived = false,
 }: {
   projectKey?: string;
+  includeArchived?: boolean;
   search: NavigatorSearch;
   onSearch: (next: NavigatorSearch) => void;
   title?: string;
@@ -62,7 +70,7 @@ export function IssueNavigator({
   const active = filterById ?? (search.filter ? undefined : filters.data?.find((f) => sameJql(f.jql, jql)));
   const modified = !!active && !sameJql(active.jql, jql);
 
-  const results = useInfiniteQuery({ ...searchResultsQuery(jql), enabled: !waitingForFilter });
+  const results = useInfiniteQuery({ ...searchResultsQuery(jql, includeArchived), enabled: !waitingForFilter });
   const issues = useMemo(() => results.data?.pages.flatMap((p) => p.issues) ?? [], [results.data]);
   const total = results.data?.pages[0]?.total ?? 0;
 
@@ -71,6 +79,16 @@ export function IssueNavigator({
   const [preferredMode, setMode] = useMode();
   const parsed = useMemo(() => parseBasic(jql, projectKey), [jql, projectKey]);
   const [saving, setSaving] = useState<"new" | "update" | null>(null);
+
+  // Picking issues for a bulk change; a new query starts afresh.
+  const { data: me } = useMe();
+  const { data: meta } = useQuery(searchMetadataQuery);
+  const limits = meta?.limits ?? { exportRows: 10_000, bulkIssues: 1_000 };
+  const canBulk = !!me && me.orgRole !== "customer";
+  const [selection, select] = useReducer(selectionReducer, emptySelection);
+  useEffect(() => select({ type: "clear" }), [jql]);
+  const [progress, setProgress] = useState<string | null>(null);
+  const toast = useToast();
 
   const run = (next: string) => {
     const q = next.trim();
@@ -137,6 +155,32 @@ export function IssueNavigator({
               </div>
             </div>
             <div className="flex items-center gap-2">
+              {total > limits.exportRows ? (
+                <Button
+                  size="sm"
+                  icon={<Download className="size-3.5" />}
+                  aria-disabled
+                  className="opacity-50"
+                  onClick={() => toast.warning(`An export holds at most ${limits.exportRows.toLocaleString()} issues. Narrow the search to export it.`)}
+                >
+                  Export CSV
+                </Button>
+              ) : (
+                <a
+                  href={exportUrl(jql)}
+                  download
+                  aria-disabled={!!queryError || total === 0 || undefined}
+                  onClick={(e) => (queryError || total === 0) && e.preventDefault()}
+                  className={cn(
+                    "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-line-strong bg-surface px-2.5 text-[13px] font-medium whitespace-nowrap text-ink shadow-sm hover:bg-surface-2",
+                    "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent",
+                    (queryError || total === 0) && "pointer-events-none opacity-50",
+                  )}
+                >
+                  <Download className="size-3.5" aria-hidden />
+                  Export CSV
+                </a>
+              )}
               {active?.mine && modified && (
                 <Button size="sm" variant="primary" icon={<Save className="size-3.5" />} onClick={() => setSaving("update")} disabled={!!queryError}>
                   Save changes
@@ -189,6 +233,23 @@ export function IssueNavigator({
           </div>
 
           {results.error && !jqlError && !(mode === "jql" && queryError) && <ErrorBox error={results.error} />}
+          {canBulk && !progress && <RunningBulkNotice onShow={setProgress} />}
+          {canBulk && (selection.all || selection.keys.length > 0) && (
+            <BulkBar
+              selection={selection}
+              issues={issues}
+              total={total}
+              jql={jql}
+              projectKey={projectKey}
+              limit={limits.bulkIssues}
+              onSelectAll={() => select({ type: "all" })}
+              onClear={() => select({ type: "clear" })}
+              onStarted={(op) => {
+                select({ type: "clear" });
+                setProgress(op.id);
+              }}
+            />
+          )}
           {queryError && mode === "jql" ? (
             <div className="rounded-lg border border-dashed border-line-strong px-4 py-10 text-center text-sm text-muted">Fix the query and press Enter to see results.</div>
           ) : (
@@ -204,11 +265,13 @@ export function IssueNavigator({
               onOpen={openIssue}
               onSort={(field, desc) => run(toggleSort(jql, field, desc))}
               onLoadMore={() => results.fetchNextPage()}
+              selectable={canBulk ? { selection, onSelect: select } : undefined}
             />
           )}
         </div>
       </div>
       <IssueDrawer issueKey={search.issue} onClose={() => openIssue(undefined)} onNavigate={(key) => openIssue(key)} />
+      {progress && <BulkProgress id={progress} onClose={() => setProgress(null)} />}
       <SaveFilterDialog
         open={saving !== null}
         onClose={() => setSaving(null)}

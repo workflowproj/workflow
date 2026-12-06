@@ -80,7 +80,7 @@ function ConfigForm({ gadget, onClose, onSave }: { gadget: Gadget; onClose: () =
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const set = (patch: Partial<GadgetConfig>) => setC((prev) => ({ ...prev, ...patch }));
-  const { data: projects = [] } = useQuery(projectsQuery);
+  const { data: projects = [], isSuccess: projectsLoaded } = useQuery(projectsQuery);
   const sprints = useQuery({ ...sprintsQuery(c.projectKey ?? ""), enabled: meta.scope === "sprint" && !!c.projectKey });
   const has = (o: GadgetOption) => meta.options.includes(o);
   const showDays = has("days") && (gadget.type !== "stat" || statMeta(c.stat).windowed);
@@ -156,6 +156,8 @@ function ConfigForm({ gadget, onClose, onSave }: { gadget: Gadget; onClose: () =
                     {p.name} ({p.key})
                   </option>
                 ))}
+                {/* An archived project leaves the list; keep the saved choice rather than lose it. */}
+                {projectsLoaded && c.projectKey && !projects.some((p) => p.key === c.projectKey) && <option value={c.projectKey}>{c.projectKey} (archived)</option>}
               </Select>
             )}
           </Field>

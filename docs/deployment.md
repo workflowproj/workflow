@@ -421,7 +421,9 @@ of these services: forwarding keeps the original `To`, `Delivered-To` or `X-Orig
 which Workflow routes by. To also match replies by `[KEY-1]` in the subject, set
 `WFM_INBOUND_EMAIL_AUTHSERV_ID` to the name your receiving server writes in
 `Authentication-Results` (look at a received email's headers); only that server's DMARC verdict
-is trusted.
+is trusted, read from the topmost header in its name. Use a server that adds this header to
+every message and removes copies a sender wrote in its name (RFC 8601 requires both): without
+its own header on a message, one the sender forged would be the only one there.
 
 ### From a mailbox (IMAP)
 
@@ -434,6 +436,11 @@ signs in, takes up to 50 messages from `INBOX`, stores each one and only then mo
 next time and not stored twice. Messages over `WFM_INBOUND_EMAIL_MAX_MB` are moved too, and
 listed as turned away. Administration → Email shows the last check and its error, if any (a
 wrong password, the server unreachable).
+
+Start with an empty `INBOX`, or a folder of its own (`WFM_INBOUND_IMAP_FOLDER`): everything
+already in the folder (with `WFM_INBOUND_IMAP_MARK_READ`, everything unread) is taken as new mail
+the first time, so old messages would raise requests
+and their senders would be emailed.
 
 One mailbox serves every desk: each email goes to the desk whose address it was sent to, so
 the desks' addresses can be aliases of the mailbox, or forward to it.

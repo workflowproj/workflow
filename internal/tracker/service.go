@@ -196,8 +196,14 @@ func (s *Service) ResolveIssue(ctx context.Context, q *dbq.Queries, ref string) 
 	return i, nil
 }
 
+// ArchivedError refuses a change to an archived project (read-only until restored).
+func ArchivedError(p dbq.Project) error {
+	return apperr.Conflict("project_archived", "%s is archived. Restore it to make changes.", p.Key)
+}
+
 // requireAccess checks a permission. Missing browse access reads as "not found" so private
-// projects do not leak their existence.
+// projects do not leak their existence. Any permission other than browse is refused in an
+// archived project, with project_archived rather than "you need the permission".
 func (s *Service) requireAccess(ctx context.Context, actor *authz.Actor, p dbq.Project, perm authz.Permission) (authz.Access, error) {
 	access, err := s.Authz.Access(ctx, actor, p)
 	if err != nil {
@@ -205,6 +211,9 @@ func (s *Service) requireAccess(ctx context.Context, actor *authz.Actor, p dbq.P
 	}
 	if !access.CanBrowse() {
 		return access, apperr.NotFound("project")
+	}
+	if perm != "" && perm != authz.ProjectBrowse && access.Archived() {
+		return access, ArchivedError(p)
 	}
 	if perm != "" && !access.Has(perm) {
 		return access, apperr.Forbidden("you need the %s permission in %s", perm, p.Key)
@@ -293,6 +302,9 @@ func (s *Service) emit(ctx context.Context, tx pgx.Tx, actor *authz.Actor, p dbq
 	}
 	if data == nil {
 		data = map[string]any{}
+	}
+	if actor.Quiet {
+		data["quiet"] = true // nobody is notified (see authz.Actor.Quiet)
 	}
 	if s.OnEvent != nil && IsServiceProject(p) {
 		if err := s.OnEvent(ctx, tx, actor, p, issue, event, data); err != nil {

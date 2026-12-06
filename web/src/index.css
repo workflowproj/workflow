@@ -162,3 +162,13 @@ body {
   height: 0;
   pointer-events: none;
 }
+
+/* @mentions, in Markdown and in the editor */
+.mention {
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+  border-radius: 4px;
+  padding: 0 0.2em;
+  font-weight: 500;
+  white-space: nowrap;
+}

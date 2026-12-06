@@ -25,6 +25,11 @@ requests that change data.
   answers 409 `version_conflict`.
 - Lists accept `limit` (and `offset` or a `before` cursor where noted).
 - Dates are `YYYY-MM-DD`; timestamps are RFC 3339 UTC.
+- Descriptions and comments are Markdown. A mention is a link with the `mention` scheme and the
+  person's user id, `[@Ada Lovelace](mention:0b6c3a8e-6f0e-4c58-9a51-2f1d7d3c9e10)`: writing one
+  through the API notifies them just as the editor does (see
+  [Mentions](notifications.md#mentions)). `GET /users?project=PLAT&q=ada` looks up the ids of
+  people who can browse a project.
 
 ## Errors
 
@@ -53,6 +58,8 @@ Codes worth handling:
 | `validation_failed` | 422 | a workflow validator refused the transition |
 | `status_mapping_required` | 422 | publishing a workflow or changing a type's workflow removes statuses in use; resend with `statusMapping` |
 | `duplicate_key` | 409 | project key in use |
+| `project_archived` | 409 | the project is archived, so nothing in it can change until it's restored ([projects.md](projects.md)) |
+| `desk_closed` | 409 | the help centre's service project is archived: requests can be read but not replied to |
 | `too_large` | 413 | attachment over the size limit |
 
 A query error answers 400 with `position`, the character offset of the problem.
@@ -72,7 +79,19 @@ curl -X POST $WFM/api/v1/issues/PLAT-42/transitions -H "Authorization: Bearer $T
 # Search
 curl -G $WFM/api/v1/search -H "Authorization: Bearer $T" \
   --data-urlencode 'jql=project = PLAT AND sprint in openSprints() ORDER BY rank'
+
+# The same results as a spreadsheet
+curl -G $WFM/api/v1/search/export -H "Authorization: Bearer $T" -o issues.csv \
+  --data-urlencode 'jql=project = PLAT AND statusCategory = Done ORDER BY resolved DESC'
+
+# Change many issues at once, then follow it
+curl -X POST $WFM/api/v1/bulk-operations -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+  -d '{"action":"transition","jql":"project = PLAT AND labels = wontfix","transition":{"status":"Done"}}'
+curl $WFM/api/v1/bulk-operations/$ID -H "Authorization: Bearer $T"
 ```
+
+A bulk change runs in the background, one issue at a time, as the caller; issues it can't change
+are skipped with the reason. See [Search](search.md#change-many-issues-at-once).
 
 ## Timeline
 
@@ -131,7 +150,8 @@ stream for one project (cookie or token auth); `?projects=PLAT,OPS` follows seve
 500), and `?projects=*` every project you can browse when the stream opens. The `ready` event
 lists the projects followed. Event names are domain events —
 `issue.created`, `issue.updated`, `issue.transitioned`, `issue.deleted`, `comment.created`,
-`sprint.started`, `sprint.completed`, `release.released`, `board.updated`, development activity
+`sprint.started`, `sprint.completed`, `release.released`, `board.updated`, `project.updated`
+(settings changed, archived or restored), development activity
 (`pr.opened`, `commit.pushed`, `deployment.completed`, …) — with data `{type, projectId, issueId, issueKey, actorId}`.
 Fetch the resource for its new state. A comment line is sent every 25 seconds to keep proxies
 from closing the connection.

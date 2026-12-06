@@ -20,6 +20,9 @@ outcome (success, skipped, failed) and message.
 | `schedule` | on a cron schedule (UTC, 5 fields) | `cron`, `jql`: the issues to act on (up to 100 per run) |
 | `sla.breached` | a service request's SLA clock passes its goal (once per clock; see [service-desk.md](service-desk.md#slas)) | `event.sla` is the SLA's name, `event.metric` `first_response` or `resolution` |
 
+Rules in an archived project don't run. A scheduled run that falls due while it's archived
+is skipped, not made up after it's restored ([projects.md](projects.md)).
+
 ### Conditions
 
 CEL, with the same variables as workflow conditions plus `event` — the trigger's data, e.g.

@@ -286,3 +286,25 @@ func (SLARecompute) Kind() string { return "sla_recompute" }
 func (SLARecompute) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{MaxAttempts: 5, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: []rivertype.JobState{rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateScheduled, rivertype.JobStateRunning}}}
 }
+
+// BulkOperation applies a bulk change to its issues one at a time (see the bulk package); when
+// a job has worked for its time budget it enqueues the next Seq.
+type BulkOperation struct {
+	OperationID uuid.UUID `json:"operationId"`
+	Seq         int       `json:"seq"`
+}
+
+func (BulkOperation) Kind() string { return "bulk_operation" }
+
+func (BulkOperation) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: 5, UniqueOpts: river.UniqueOpts{ByArgs: true}}
+}
+
+// BulkRescue restarts bulk changes whose job stopped without finishing (periodic).
+type BulkRescue struct{}
+
+func (BulkRescue) Kind() string { return "bulk_rescue" }
+
+func (BulkRescue) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByState: []rivertype.JobState{rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateScheduled, rivertype.JobStateRunning}}}
+}

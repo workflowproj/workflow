@@ -70,6 +70,8 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
   const sd = projectKey("AXSD");
   await a.post("/projects", { key: sd, name: `Help ${sd}`, template: "service" });
   const me = await a.get("/me");
+  // A comment with a mention (of yourself, so nobody is notified).
+  await a.post(`/issues/${story.key}/comments`, { body: `Thanks [@${me.displayName}](mention:${me.id})` });
   const types: { id: string; name: string; description: string; icon: string; issueType: { key: string }; group: string; position: number; fields: { field: string; label: string; required: boolean }[] }[] =
     await a.get(`/projects/${sd}/request-types`);
   const help = types.find((t) => t.name === "Get IT help")!;
@@ -94,6 +96,19 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
   const pending = await a.post(`/portal/projects/${sd}/requests`, { requestTypeId: hardware.id, values: { summary: "A standing desk" } });
   // An email address, so the help centre settings show the email callout and recent emails.
   await a.patch(`/projects/${sd}/service-desk`, { selfSignup: true, releaseNotesProjectKeys: [key], emailAddress: `${sd.toLowerCase()}@desk.test` });
+  // An archived project, and an archived service desk with a request its customer can still read.
+  const arch = projectKey("AXAR");
+  await a.post("/projects", { key: arch, name: `Archived ${arch}`, template: "kanban" });
+  const archIssue = await a.post("/issues", { projectKey: arch, typeKey: "task", summary: "Hand over the keys" });
+  await a.post(`/projects/${arch}/archive`);
+  const archSd = projectKey("AXAS");
+  await a.post("/projects", { key: archSd, name: `Closed desk ${archSd}`, template: "service" });
+  const archTypes: { id: string; name: string }[] = await a.get(`/projects/${archSd}/request-types`);
+  const closedRequest = await a.post(`/portal/projects/${archSd}/requests`, {
+    requestTypeId: archTypes.find((t) => t.name === "Get IT help")!.id,
+    values: { summary: "My badge stopped working" },
+  });
+  await a.post(`/projects/${archSd}/archive`);
 
   const pages: [string, string][] = [
     ["projects", "/projects"],
@@ -128,6 +143,7 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
     ["initiative", `/browse/${initiative.key}`],
     ["epic with an initiative", `/browse/${epic.key}`],
     ["profile", "/profile"],
+    ["notifications", "/notifications"],
     ["timesheet", "/timesheet"],
     ["admin users", "/admin/users"],
     ["admin email", "/admin/email"],
@@ -150,6 +166,12 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
     ["portal approval", `/portal/requests/${pending.key}`],
     ["portal approvals", "/portal/approvals"],
     ["portal profile", "/portal/profile"],
+    ["archived projects", "/projects?show=archived"],
+    ["archived project board", `/projects/${arch}/board`],
+    ["issue in an archived project", `/browse/${archIssue.key}`],
+    ["archived project settings", `/projects/${arch}/settings`],
+    ["archived project, other settings", `/projects/${arch}/settings/workflows`],
+    ["portal request on a closed desk", `/portal/requests/${closedRequest.key}`],
   ];
   for (const theme of ["light", "dark"] as const) {
     await page.evaluate((t) => localStorage.setItem("wfm.theme", t), theme);
@@ -172,16 +194,42 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
     await page.getByRole("button", { name: "Release", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Release 1.0" }).getByText(/not done/)).toBeVisible();
     await audit(page, `release dialog (${theme})`);
+    // Bulk changes: the bar, the edit dialog and the summary afterwards.
+    await page.goto(`/issues?jql=${encodeURIComponent(`project = ${key} ORDER BY key ASC`)}`);
+    await page.getByRole("checkbox", { name: `Select ${story.key}`, exact: true }).click();
+    const bulkBar = page.getByRole("region", { name: "Bulk changes" });
+    await expect(bulkBar.getByText("1 issue selected")).toBeVisible();
+    await audit(page, `bulk bar (${theme})`);
+    await bulkBar.getByRole("button", { name: "Edit" }).click();
+    const bulkEdit = page.getByRole("dialog", { name: "Edit 1 issue" });
+    await bulkEdit.getByLabel("Add labels").fill("checked");
+    await audit(page, `bulk edit dialog (${theme})`);
+    await bulkEdit.getByRole("button", { name: "Edit 1 issue" }).click();
+    await expect(page.getByRole("dialog", { name: "Editing issues" }).getByRole("status")).toHaveText("Edited 1 issue.");
+    await audit(page, `bulk change summary (${theme})`);
+    // The mention list, open in the comment composer.
+    await page.goto(`/browse/${story.key}`);
+    await page.getByRole("button", { name: "Add a comment…" }).click();
+    await page.getByRole("textbox", { name: "Comment" }).pressSequentially("@E2E");
+    await expect(page.getByRole("listbox", { name: "People to mention" })).toBeVisible();
+    await audit(page, `mention list (${theme})`);
     // The saved timeline's edit dialog.
     await page.goto(`/timeline?view=${timeline.id}`);
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Edit timeline" })).toBeVisible();
     await audit(page, `edit timeline dialog (${theme})`);
+    // The archive dialog, which lists what archiving does.
+    await page.goto(`/projects/${key}/settings`);
+    await page.getByRole("button", { name: "Archive project" }).click();
+    await expect(page.getByRole("dialog", { name: `Archive Accessible ${key}?` })).toBeVisible();
+    await audit(page, `archive dialog (${theme})`);
   }
   // The Timeline page for someone without saved timelines: what timelines are, and the project picker.
   const fresh = await browser.newContext();
   const newcomer = await fresh.newPage();
   await signIn(newcomer, `e2e-a11y-${run.toLowerCase()}@example.com`, "Nia Newcomer");
+  // Nia mentions the admin, whose notifications then list it.
+  await api(newcomer.request).post(`/issues/${story.key}/comments`, { body: `Over to you [@${me.displayName}](mention:${me.id})` });
   for (const theme of ["light", "dark"] as const) {
     await newcomer.evaluate((t) => localStorage.setItem("wfm.theme", t), theme);
     await newcomer.goto("/timeline");
@@ -189,6 +237,12 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
     await audit(newcomer, `timeline without saved timelines (${theme})`);
   }
   await fresh.close();
+  for (const theme of ["light", "dark"] as const) {
+    await page.evaluate((t) => localStorage.setItem("wfm.theme", t), theme);
+    await page.goto("/notifications");
+    await expect(page.getByText("Nia Newcomer mentioned you").first()).toBeVisible();
+    await audit(page, `notifications with a mention (${theme})`);
+  }
   // The help centre's sign-up page, signed out.
   const anonDesk = await browser.newContext();
   const visitor = await anonDesk.newPage();

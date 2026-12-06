@@ -47,7 +47,9 @@ func (s *Service) searchEnv(ctx context.Context, q *dbq.Queries, actor *authz.Ac
 		}
 		env.VisibleProjects = func() ([]uuid.UUID, error) { return ids, nil }
 	default:
-		env.VisibleProjects = func() ([]uuid.UUID, error) { return s.BrowsableProjectIDs(ctx, actor) }
+		// Archived projects count: their issues are still readable, and a key in one has to resolve
+		// for the project's own issue list and for progress under an archived epic.
+		env.VisibleProjects = func() ([]uuid.UUID, error) { return s.AllBrowsableProjectIDs(ctx, actor) }
 	}
 	for _, d := range defs {
 		env.CustomFields = append(env.CustomFields, search.CustomField{Key: d.Key, Name: d.Name, Type: d.Type})
@@ -65,15 +67,30 @@ type SearchQuery struct {
 	Offset       int
 }
 
-// Search runs JQL over the projects the actor can browse.
-func (s *Service) Search(ctx context.Context, actor *authz.Actor, jql string, limit, offset int) ([]dbq.Issue, int, error) {
-	ids, err := s.BrowsableProjectIDs(ctx, actor)
+// Search runs JQL over the projects the actor can browse: the active ones, and with
+// includeArchived the archived ones too (an archived project's own issue list).
+func (s *Service) Search(ctx context.Context, actor *authz.Actor, jql string, limit, offset int, includeArchived bool) ([]dbq.Issue, int, error) {
+	visible := s.BrowsableProjectIDs
+	if includeArchived {
+		visible = s.AllBrowsableProjectIDs
+	}
+	ids, err := visible(ctx, actor)
 	if err != nil {
 		return nil, 0, err
 	}
 	return s.runSearch(ctx, actor, ids, SearchQuery{
 		JQL: jql, DefaultOrder: []search.Order{{Field: "created", Desc: true}}, Limit: limit, Offset: offset,
 	})
+}
+
+// SearchIDs runs JQL over the projects the actor can browse and returns the matching issue ids
+// in the query's order (newest first by default), at most limit of them, with the total count.
+func (s *Service) SearchIDs(ctx context.Context, actor *authz.Actor, jql string, limit int) ([]uuid.UUID, int, error) {
+	projects, err := s.BrowsableProjectIDs(ctx, actor)
+	if err != nil {
+		return nil, 0, err
+	}
+	return s.searchIDs(ctx, actor, projects, SearchQuery{JQL: jql, DefaultOrder: []search.Order{{Field: "created", Desc: true}}, Limit: limit})
 }
 
 // SearchIn runs JQL over the given projects (callers decide which projects are visible).
@@ -136,6 +153,32 @@ func (s *Service) runSearch(ctx context.Context, actor *authz.Actor, projectIDs 
 	if len(projectIDs) == 0 {
 		return []dbq.Issue{}, 0, nil
 	}
+	ids, total, err := s.searchIDs(ctx, actor, projectIDs, sq)
+	if err != nil {
+		return nil, 0, err
+	}
+	issues, err := s.Q.GetIssuesByIDs(ctx, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	byID := make(map[uuid.UUID]dbq.Issue, len(issues))
+	for _, i := range issues {
+		byID[i.ID] = i
+	}
+	ordered := make([]dbq.Issue, 0, len(ids))
+	for _, id := range ids {
+		if i, ok := byID[id]; ok {
+			ordered = append(ordered, i)
+		}
+	}
+	return ordered, total, nil
+}
+
+// searchIDs is the ids page and total count of a search.
+func (s *Service) searchIDs(ctx context.Context, actor *authz.Actor, projectIDs []uuid.UUID, sq SearchQuery) ([]uuid.UUID, int, error) {
+	if len(projectIDs) == 0 {
+		return []uuid.UUID{}, 0, nil
+	}
 	where, orderBy, args, err := s.compileWhere(ctx, s.Q, actor, projectIDs, sq.JQL, sq.ExtraArgs, sq.DefaultOrder)
 	if err != nil {
 		return nil, 0, err
@@ -155,24 +198,7 @@ func (s *Service) runSearch(ctx context.Context, actor *authz.Actor, projectIDs 
 		return nil, 0, fmt.Errorf("search: %w", err)
 	}
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	if err != nil {
-		return nil, 0, err
-	}
-	issues, err := s.Q.GetIssuesByIDs(ctx, ids)
-	if err != nil {
-		return nil, 0, err
-	}
-	byID := make(map[uuid.UUID]dbq.Issue, len(issues))
-	for _, i := range issues {
-		byID[i.ID] = i
-	}
-	ordered := make([]dbq.Issue, 0, len(ids))
-	for _, id := range ids {
-		if i, ok := byID[id]; ok {
-			ordered = append(ordered, i)
-		}
-	}
-	return ordered, total, nil
+	return ids, total, err
 }
 
 // ---------------------------------------------------------------------------

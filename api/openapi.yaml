@@ -1378,6 +1378,11 @@ paths:
     get:
       operationId: listProjects
       tags: [projects]
+      parameters:
+        - name: archived
+          in: query
+          description: true lists only the archived projects the caller can browse; otherwise only active projects are listed
+          schema: { type: boolean, default: false }
       responses:
         "200":
           description: Projects the caller can browse
@@ -1433,9 +1438,43 @@ paths:
     delete:
       operationId: deleteProject
       tags: [projects]
+      description: Project administrators can delete a project, archived or not.
       parameters: [{ $ref: '#/components/parameters/ProjectKey' }]
       responses:
         "204": { description: Deleted }
+        default: { $ref: '#/components/responses/Problem' }
+  /projects/{projectKey}/archive:
+    post:
+      operationId: archiveProject
+      tags: [projects]
+      description: >-
+        Archive a project (project administrators): it becomes read-only and leaves project lists,
+        pickers and search. Its issues, boards and reports stay readable to the people who could
+        browse it; scheduled automation and SLA notifications pause, its help centre takes no
+        replies, and Git activity isn't linked to it. Every change is refused with 409
+        project_archived until it is restored.
+      parameters: [{ $ref: '#/components/parameters/ProjectKey' }]
+      responses:
+        "200":
+          description: Archived
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Project' }
+        default: { $ref: '#/components/responses/Problem' }
+  /projects/{projectKey}/restore:
+    post:
+      operationId: restoreProject
+      tags: [projects]
+      description: >-
+        Restore an archived project (its project administrators). Missed scheduled rules and SLA
+        breach notifications aren't replayed. Restoring an active project does nothing.
+      parameters: [{ $ref: '#/components/parameters/ProjectKey' }]
+      responses:
+        "200":
+          description: Restored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Project' }
         default: { $ref: '#/components/responses/Problem' }
   /projects/{projectKey}/members:
     get:
@@ -2553,6 +2592,10 @@ paths:
       tags: [search]
       parameters:
         - { name: jql, in: query, schema: { type: string, default: '' } }
+        - name: includeArchived
+          in: query
+          description: Also search archived projects the caller can browse (an archived project's own issue list)
+          schema: { type: boolean, default: false }
         - { $ref: '#/components/parameters/Limit' }
         - { $ref: '#/components/parameters/Offset' }
       responses:
@@ -2573,6 +2616,91 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SearchMetadata' }
+        default: { $ref: '#/components/responses/Problem' }
+  /search/export:
+    get:
+      operationId: exportSearch
+      tags: [handwritten]
+      summary: The issues a query matches, as a CSV file
+      description: |
+        One row per issue, in the query's order, with the columns key, project, type, summary,
+        status, status category, priority, assignee, reporter, labels, sprint, fix versions,
+        story points, start date, due date, created, updated, resolved and parent. UTF-8 with a
+        byte order mark and CRLF line endings, so spreadsheets open it as is; lists are joined
+        with "; ", timestamps are RFC 3339 UTC, and cells that a spreadsheet would run as a
+        formula are prefixed with an apostrophe. At most WFM_EXPORT_MAX_ROWS issues (10,000 by
+        default): a query matching more answers 422 `too_many` before anything is sent.
+      parameters:
+        - { name: jql, in: query, schema: { type: string, default: '' } }
+      responses:
+        "200":
+          description: "`text/csv` attachment"
+          content:
+            text/csv:
+              schema: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+  /bulk-operations:
+    get:
+      operationId: listBulkOperations
+      tags: [search]
+      summary: Your last ten bulk changes, newest first
+      responses:
+        "200":
+          description: Bulk changes
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/BulkOperation' } }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createBulkOperation
+      tags: [search]
+      summary: Edit, transition or delete many issues at once
+      description: |
+        Changes up to 1,000 issues, chosen by key or by a query, in the background: poll
+        `GET /bulk-operations/{id}` for progress. Each issue is changed as you, with the same
+        permission checks and validation as changing it by hand; issues that can't be changed are
+        skipped and listed with the reason. One bulk change per person runs at a time (409
+        `bulk_in_progress`). `notify: false` (no notifications, emails or chat messages; webhooks
+        and automation rules still run) needs admin of every project involved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BulkOperationInput' }
+      responses:
+        "202":
+          description: Started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BulkOperation' }
+        default: { $ref: '#/components/responses/Problem' }
+  /bulk-operations/{operationId}:
+    parameters:
+      - { name: operationId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getBulkOperation
+      tags: [search]
+      summary: A bulk change's progress and the issues it skipped
+      responses:
+        "200":
+          description: Bulk change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BulkOperation' }
+        default: { $ref: '#/components/responses/Problem' }
+  /bulk-operations/{operationId}/cancel:
+    parameters:
+      - { name: operationId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelBulkOperation
+      tags: [search]
+      summary: Stop a bulk change after the issue in hand; changes made so far stay
+      responses:
+        "200":
+          description: Stop requested
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BulkOperation' }
         default: { $ref: '#/components/responses/Problem' }
   /filters:
     get:
@@ -4336,7 +4464,13 @@ components:
         keyAliases: { type: array, items: { type: string } }
         risksDecisions: { type: boolean, description: The Risks and decisions section is on (risk register and decision log) }
         createdAt: { type: string, format: date-time }
-        myPermissions: { type: array, items: { type: string } }
+        myPermissions:
+          type: array
+          items: { type: string }
+          description: The caller's permissions in effect (only project.browse while the project is archived)
+        archivedAt: { type: string, format: date-time, description: Set while the project is archived (read-only) }
+        archivedBy: { $ref: '#/components/schemas/User' }
+        canRestore: { type: boolean, description: The caller may restore (or delete) this archived project }
     ProjectAccess: { type: string, enum: [open, private] }
     ProjectCreate:
       type: object
@@ -5148,6 +5282,7 @@ components:
         id: { type: string, format: uuid }
         key: { type: string }
         name: { type: string }
+        archived: { type: boolean, description: The project is archived (read-only) }
     IssueProgress:
       type: object
       required: [total, done, inProgress, points, donePoints]
@@ -5186,6 +5321,64 @@ components:
         fields: { type: object, additionalProperties: true }
         originalEstimate: { type: integer, format: int64, minimum: 0, description: Seconds; the remaining estimate starts equal to it unless given }
         remainingEstimate: { type: integer, format: int64, minimum: 0, description: Seconds }
+    BulkOperationInput:
+      type: object
+      required: [action]
+      description: The issues by key or by query (one of the two), and what to do to them.
+      properties:
+        action: { type: string, enum: [edit, transition, delete] }
+        issueKeys: { type: array, items: { type: string }, maxItems: 1000 }
+        jql: { type: string, description: 'A query matching at most 1,000 issues' }
+        notify: { type: boolean, default: true, description: 'false notifies nobody; needs admin of every project involved' }
+        edit: { $ref: '#/components/schemas/BulkEdit' }
+        transition: { $ref: '#/components/schemas/BulkTransition' }
+    BulkEdit:
+      type: object
+      description: Fields to change; those left out stay as they are. Sprint and fix versions need issues of one project.
+      properties:
+        priority: { $ref: '#/components/schemas/Priority' }
+        assigneeId: { type: [string, 'null'], format: uuid, description: null unassigns }
+        sprintId: { type: [string, 'null'], format: uuid, description: null moves the issues to the backlog }
+        dueDate: { type: [string, 'null'], format: date, description: null clears it }
+        labelsAdd: { type: array, items: { type: string } }
+        labelsRemove: { type: array, items: { type: string } }
+        releaseIdsAdd: { type: array, items: { type: string, format: uuid }, description: Fix versions to add }
+        releaseIdsRemove: { type: array, items: { type: string, format: uuid }, description: Fix versions to remove }
+    BulkTransition:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, description: 'The status to move the issues into, by name; issues already in it are left alone' }
+        comment: { type: string, description: 'Added with each transition; also fills a transition screen that asks for a comment' }
+    BulkOperation:
+      type: object
+      required: [id, action, status, total, processed, succeeded, skipped, problems, notify, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        action: { type: string, enum: [edit, transition, delete] }
+        status: { type: string, enum: [running, done, cancelled, failed] }
+        total: { type: integer }
+        processed: { type: integer, description: 'Issues handled so far (changed, already as asked, or skipped)' }
+        succeeded: { type: integer, description: 'Issues changed, or already as asked' }
+        skipped: { type: integer }
+        problems:
+          type: array
+          description: The issues skipped, and why
+          items: { $ref: '#/components/schemas/BulkProblem' }
+        notify: { type: boolean }
+        jql: { type: string }
+        edit: { $ref: '#/components/schemas/BulkEdit' }
+        transition: { $ref: '#/components/schemas/BulkTransition' }
+        error: { type: string, description: 'Why the change stopped, when it failed' }
+        createdAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time }
+    BulkProblem:
+      type: object
+      required: [issueKey, code, message]
+      properties:
+        issueKey: { type: string }
+        code: { type: string, description: 'The error code changing the issue answered, such as forbidden, transition_not_available or screen_required' }
+        message: { type: string }
     IssuePatch:
       type: object
       properties:
@@ -5583,12 +5776,19 @@ components:
         offset: { type: integer }
     SearchMetadata:
       type: object
-      required: [fields, functions]
+      required: [fields, functions, limits]
       properties:
         fields:
           type: array
           items: { $ref: '#/components/schemas/SearchField' }
         functions: { type: array, items: { type: string } }
+        limits:
+          type: object
+          description: The most issues an export or a bulk change can cover
+          required: [exportRows, bulkIssues]
+          properties:
+            exportRows: { type: integer, description: "Rows in a CSV export (WFM_EXPORT_MAX_ROWS)" }
+            bulkIssues: { type: integer, description: Issues in one bulk change }
     SearchField:
       type: object
       required: [name, type, operators]
@@ -5629,9 +5829,10 @@ components:
         owner: { $ref: '#/components/schemas/User' }
         projects:
           type: array
-          description: The timeline's projects that the caller can browse, in its order
+          description: The timeline's active projects that the caller can browse, in its order
           items: { $ref: '#/components/schemas/ProjectRef' }
         hiddenProjects: { type: integer, description: "How many of the timeline's projects the caller can't browse" }
+        archivedProjects: { type: integer, description: "How many of the timeline's projects are archived (they stay in it and show again when restored)" }
     TimelineViewInput:
       type: object
       required: [name, projects]
@@ -5699,7 +5900,7 @@ components:
       type: object
       required: [kind, label, description, delivery, defaultDelivery]
       properties:
-        kind: { type: string, description: 'Notification kind: assigned, commented, transitioned or automation' }
+        kind: { type: string, description: 'Notification kind: assigned, mentioned, commented, transitioned, automation, sla, requests or approvals' }
         label: { type: string }
         description: { type: string }
         delivery: { $ref: '#/components/schemas/EmailDelivery' }
@@ -6798,7 +6999,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/PortalRequest'
         - type: object
-          required: [fields, comments, attachments, approvals, participants, canComment]
+          required: [fields, comments, attachments, approvals, participants, canComment, closed]
           properties:
             fields: { type: array, items: { $ref: '#/components/schemas/PortalFieldValue' } }
             comments: { type: array, items: { $ref: '#/components/schemas/PortalComment' } }
@@ -6806,6 +7007,9 @@ components:
             approvals: { type: array, items: { $ref: '#/components/schemas/Approval' } }
             participants: { type: array, items: { $ref: '#/components/schemas/PortalPerson' } }
             canComment: { type: boolean }
+            closed:
+              type: boolean
+              description: The help centre is closed (its service project is archived). The request can be read, but replies, files and approval decisions are refused.
     PortalCommentInput:
       type: object
       required: [body]

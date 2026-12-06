@@ -247,7 +247,7 @@ func (s *Service) pendingApprovalFor(ctx context.Context, issueID, userID uuid.U
 
 // DecideAsAgent records an approval decision made from the agent issue view.
 func (s *Service) DecideAsAgent(ctx context.Context, actor *authz.Actor, key string, approvalID uuid.UUID, d api.ApprovalDecision) (api.ServiceRequest, error) {
-	i, _, _, err := s.Tracker.IssueFor(ctx, actor, key, authz.ProjectBrowse)
+	i, _, _, err := s.Tracker.IssueFor(ctx, actor, key, authz.ProjectWrite)
 	if err != nil {
 		return api.ServiceRequest{}, err
 	}

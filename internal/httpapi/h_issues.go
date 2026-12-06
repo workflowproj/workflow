@@ -475,7 +475,8 @@ func (s *Server) SearchIssues(ctx context.Context, req api.SearchIssuesRequestOb
 	if req.Params.Offset != nil {
 		offset = max(*req.Params.Offset, 0)
 	}
-	issues, total, err := s.Tracker.Search(ctx, a, deref(req.Params.Jql), limit, offset)
+	includeArchived := req.Params.IncludeArchived != nil && *req.Params.IncludeArchived
+	issues, total, err := s.Tracker.Search(ctx, a, deref(req.Params.Jql), limit, offset, includeArchived)
 	if err != nil {
 		return nil, err
 	}
@@ -491,6 +492,7 @@ func (s *Server) GetSearchMetadata(ctx context.Context, _ api.GetSearchMetadataR
 		return nil, err
 	}
 	out := api.GetSearchMetadata200JSONResponse{Fields: []api.SearchField{}, Functions: search.Functions}
+	out.Limits.ExportRows, out.Limits.BulkIssues = s.Cfg.ExportMaxRows, s.Bulk.Max
 	for _, f := range search.Fields {
 		sf := api.SearchField{Name: f.Name, Type: f.Type, Operators: f.Operators}
 		switch f.Name {

@@ -112,6 +112,8 @@ func (a *App) handlers() []handler {
 		reg(5*time.Minute, func(ctx context.Context, _ jobs.AutomationSchedule) error { return a.Automation.RunScheduled(ctx) }),
 		reg(10*time.Minute, func(ctx context.Context, _ jobs.Maintenance) error { return a.maintenance(ctx) }),
 		reg(a.JiraImport.Budget+5*time.Minute, a.JiraImport.Work),
+		reg(a.Bulk.Budget+4*time.Minute, a.Bulk.Work),
+		reg(time.Minute, func(ctx context.Context, _ jobs.BulkRescue) error { return a.Bulk.Rescue(ctx) }),
 		reg(time.Minute, a.ServiceDesk.HandleEvent),
 		reg(2*time.Minute, a.ServiceDesk.ProcessEmail),
 		reg(5*time.Minute, func(ctx context.Context, _ jobs.InboundEmailPoll) error { return a.ServiceDesk.PollMailbox(ctx) }),
@@ -147,6 +149,7 @@ func (a *App) periodicJobs() []*river.PeriodicJob {
 		every(time.Hour, jobs.Maintenance{}),
 		every(5*time.Minute, jobs.EmailDigests{}),
 		every(time.Minute, jobs.SLACheck{}),
+		every(time.Minute, jobs.BulkRescue{}),
 	}
 	if m := a.Cfg.InboundEmail.IMAP; m.Host != "" {
 		out = append(out, every(m.PollInterval, jobs.InboundEmailPoll{}))
@@ -163,7 +166,8 @@ func (a *App) periodicJobs() []*river.PeriodicJob {
 }
 
 // maintenance purges expired sessions and OAuth tokens, anonymises users deleted upstream after
-// the retention period and prunes processed webhook payloads and old inbound email.
+// the retention period and prunes processed webhook payloads, old inbound email and old bulk
+// changes.
 func (a *App) maintenance(ctx context.Context) error {
 	q := dbq.New(a.Pool)
 	if n, err := q.DeleteExpiredSessions(ctx); err != nil {
@@ -195,6 +199,9 @@ func (a *App) maintenance(ctx context.Context) error {
 		return err
 	}
 	if err := a.ServiceDesk.PruneEmail(ctx); err != nil {
+		return err
+	}
+	if err := a.Bulk.Prune(ctx); err != nil {
 		return err
 	}
 	_, err := a.Automation.PruneChatDeliveries(ctx, time.Now().AddDate(0, 0, -30))

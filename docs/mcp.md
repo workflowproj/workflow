@@ -103,7 +103,7 @@ internal ingress, like the UI and API; assistants must be able to reach that add
 | `create_issue` | create an issue (type, summary, Markdown description, priority, assignee by email or `me`, parent, labels, points, sprint, dates, custom `fields` by key such as a risk's `risk_likelihood` and `risk_impact`) |
 | `update_issue` | change fields (custom ones in `fields`, where `null` clears one); `clear` empties them |
 | `transition_issue` | run a workflow transition by id, name or target status, with screen fields and a comment |
-| `add_comment` | comment (Markdown); on service requests an internal note unless `visibility` is `public` (a reply the customer is emailed) |
+| `add_comment` | comment (Markdown, where `[@Name](mention:<user id>)` [mentions](notifications.md#mentions) someone); on service requests an internal note unless `visibility` is `public` (a reply the customer is emailed) |
 | `log_work` | log time spent (`2h`, `1d 4h`), when it was done, a description; the remaining estimate goes down by the time logged unless `remainingEstimate` sets it or `leaveEstimate` keeps it |
 | `link_issues` | `blocks`, `relates`, `duplicates`, `clones`, `mitigates` (work → risk), `implements` (work → decision) or `supersedes` (decision → decision), or the inward wording (`is mitigated by`, …); see [risks-decisions.md](risks-decisions.md) |
 

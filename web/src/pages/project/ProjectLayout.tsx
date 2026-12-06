@@ -3,6 +3,7 @@ import { LifeBuoy } from "lucide-react";
 import { hasPermission, useProject } from "@/api/queries";
 import { PageSpinner, TabLinks } from "@/components/ui";
 import { ErrorBox } from "@/components/ErrorBox";
+import { ArchivedBanner } from "@/features/projects/archive";
 import { ProjectAvatar } from "@/layout/AppShell";
 import { useProjectEvents } from "@/lib/events";
 import { isProgramme } from "@/lib/project";
@@ -56,7 +57,8 @@ export function ProjectLayout() {
         { label: "Releases", to: "/projects/$projectKey/releases" as const, params },
         { label: "Reports", to: "/projects/$projectKey/reports" as const, params },
       ];
-  if (hasPermission(project, "project.admin")) tabs.push({ label: "Settings", to: "/projects/$projectKey/settings" as never, params });
+  // An archived project's settings are read-only; its administrators restore or delete it there.
+  if (hasPermission(project, "project.admin") || project.canRestore) tabs.push({ label: "Settings", to: "/projects/$projectKey/settings" as never, params });
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 border-b border-line bg-surface px-6 pt-4">
@@ -68,7 +70,7 @@ export function ProjectLayout() {
               <span className="font-mono">{project.key}</span> · {project.access === "private" ? "Private" : "Open"} {service ? "service project" : programme ? "programme" : "project"}
             </p>
           </div>
-          {service && (
+          {service && !project.archivedAt && (
             <a href={`/portal/${project.key}`} target="_blank" rel="noreferrer" className="ml-auto hidden items-center gap-1.5 text-[13px] text-muted hover:text-ink sm:inline-flex">
               <LifeBuoy aria-hidden className="size-4" /> Help centre
             </a>
@@ -78,6 +80,7 @@ export function ProjectLayout() {
           <TabLinks tabs={tabs} />
         </div>
       </div>
+      <ArchivedBanner project={project} />
       <div className="min-h-0 flex-1 overflow-auto">
         <Outlet />
       </div>

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { FileQuestion, Link2, ListPlus, Paperclip, TriangleAlert } from "lucide-react";
+import { Archive, FileQuestion, Link2, ListPlus, Paperclip, TriangleAlert } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { hasPermission, issueTypesQuery, useProject } from "@/api/queries";
 import { Button, EmptyState, PageSpinner } from "@/components/ui";
@@ -63,6 +63,12 @@ function IssueLayout({ gone }: { gone: boolean }) {
           <TriangleAlert className="size-4 shrink-0" />
           This issue could not be refreshed — it may have been deleted or moved out of your reach.
         </div>
+      )}
+      {issue.project.archived && (
+        <p className="mx-4 mb-2 flex items-center gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-sm text-muted sm:mx-6">
+          <Archive className="size-4 shrink-0" />
+          {issue.project.name} is archived, so this issue is read-only.
+        </p>
       )}
       <div
         className={

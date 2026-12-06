@@ -269,9 +269,12 @@ func TestEmailNewRequests(t *testing.T) {
 	admin.must("PATCH", "/api/v1/projects/HELP/service-desk", obj{"emailRequestTypeId": ""}, 200, nil)
 	e.sendEmail(email{from: "dan@elsewhere.test", subject: "Another", body: "x", messageID: "replies-only@elsewhere.test"})
 	eq(t, e.inboundOutcome("replies-only@elsewhere.test"), "rejected: The desk doesn't take new requests by email: choose a request type in its email settings.", "replies only")
-	e.exec(`UPDATE projects SET archived_at = now() WHERE key = 'HELP'`)
+	admin.must("POST", "/api/v1/projects/HELP/archive", nil, 200, nil)
 	e.sendEmail(email{from: "dan@elsewhere.test", subject: "Closed?", body: "x", messageID: "closed@elsewhere.test"})
 	eq(t, e.inboundOutcome("closed@elsewhere.test"), "rejected: The desk is closed.", "archived")
+	// An archived desk's settings, the email log among them, are closed until it is restored.
+	admin.must("GET", "/api/v1/projects/HELP/service-desk/emails", nil, 409, nil)
+	admin.must("POST", "/api/v1/projects/HELP/restore", nil, 200, nil)
 
 	// The desk's admins see what became of each email; agents don't.
 	var log []obj
