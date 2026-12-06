@@ -502,4 +502,21 @@ func TestExportCSV(t *testing.T) {
 	ada.createProject("HELP", "service")
 	carol := ada.addCustomer("HELP", "carol@example.com", "Carol")
 	carol.must("GET", "/api/v1/search/export", nil, 403, nil)
+
+	// An archived project's issues are exported only when asked for, as GET /search lists them.
+	ada.createProject("OLD", "kanban")
+	ada.createIssue("OLD", "task", "Shelved", nil)
+	ada.must("POST", "/api/v1/projects/OLD/archive", nil, 200, nil)
+	exported := func(query string) int {
+		t.Helper()
+		r := ada.do("GET", "/api/v1/search/export?jql="+url.QueryEscape("project = OLD")+query, nil)
+		eq(t, r.Status, 200, "export"+query)
+		rows, err := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(r.Body, []byte("\xEF\xBB\xBF")))).ReadAll()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(rows) - 1
+	}
+	eq(t, exported(""), 0, "archived projects left out")
+	eq(t, exported("&includeArchived=true"), 1, "archived projects included when asked")
 }

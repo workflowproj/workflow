@@ -189,7 +189,8 @@ parent. The file is UTF-8 with a byte order mark and CRLF line endings, so Excel
 lists are separated by `; `, times are RFC 3339 in UTC, and a value starting with `=`, `+`, `-` or
 `@` is prefixed with `'` so a spreadsheet doesn't run it as a formula.
 
-An export holds at most 10,000 issues (`WFM_EXPORT_MAX_ROWS`); narrow the search for more.
+An export holds at most 10,000 issues (`WFM_EXPORT_MAX_ROWS`); narrow the search for more. Like
+search, it leaves out archived projects, except from an archived project's own **Issues** tab.
 
 ## API
 
@@ -199,7 +200,8 @@ An export holds at most 10,000 issues (`WFM_EXPORT_MAX_ROWS`); narrow the search
 A query error answers 400 with `position` (character offset) and a message.
 
 `GET /api/v1/search/export?jql=…` streams the CSV; a read-only token is enough. A query matching
-too many issues answers 422 `too_many` before anything is sent.
+too many issues answers 422 `too_many` before anything is sent. `includeArchived=true` exports
+archived projects' issues too, as it searches them in `GET /api/v1/search`.
 
 `POST /api/v1/bulk-operations` starts a bulk change and answers 202 with it:
 

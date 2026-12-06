@@ -85,8 +85,13 @@ func (s *Service) Search(ctx context.Context, actor *authz.Actor, jql string, li
 
 // SearchIDs runs JQL over the projects the actor can browse and returns the matching issue ids
 // in the query's order (newest first by default), at most limit of them, with the total count.
-func (s *Service) SearchIDs(ctx context.Context, actor *authz.Actor, jql string, limit int) ([]uuid.UUID, int, error) {
-	projects, err := s.BrowsableProjectIDs(ctx, actor)
+// Archived projects are searched only with includeArchived, as in Search.
+func (s *Service) SearchIDs(ctx context.Context, actor *authz.Actor, jql string, limit int, includeArchived bool) ([]uuid.UUID, int, error) {
+	visible := s.BrowsableProjectIDs
+	if includeArchived {
+		visible = s.AllBrowsableProjectIDs
+	}
+	projects, err := visible(ctx, actor)
 	if err != nil {
 		return nil, 0, err
 	}
