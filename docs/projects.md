@@ -55,6 +55,7 @@ removes its issues, boards, sprints, releases, workflows and automation, and can
 | `POST /projects/{key}/restore` | Restore (project administrators). Restoring an active project changes nothing. |
 | `GET /projects?archived=true` | The archived projects you can browse. Without it, `GET /projects` lists active projects only. |
 | `GET /search?includeArchived=true` | Search archived projects too. |
+| `GET /search/export?includeArchived=true` | Export archived projects' issues to CSV too. |
 | `DELETE /projects/{key}` | Delete, archived or not. |
 
 - A `Project` has `archivedAt`, `archivedBy` and `canRestore`. While it's archived, its

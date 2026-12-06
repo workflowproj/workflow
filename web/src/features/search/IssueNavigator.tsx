@@ -167,7 +167,7 @@ export function IssueNavigator({
                 </Button>
               ) : (
                 <a
-                  href={exportUrl(jql)}
+                  href={exportUrl(jql, includeArchived)}
                   download
                   aria-disabled={!!queryError || total === 0 || undefined}
                   onClick={(e) => (queryError || total === 0) && e.preventDefault()}
