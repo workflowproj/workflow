@@ -417,7 +417,9 @@ of these services: forwarding keeps the original `To`, `Delivered-To` or `X-Orig
 which Workflow routes by. To also match replies by `[KEY-1]` in the subject, set
 `WFM_INBOUND_EMAIL_AUTHSERV_ID` to the name your receiving server writes in
 `Authentication-Results` (look at a received email's headers); only that server's DMARC verdict
-is trusted.
+is trusted, read from the topmost header in its name. Use a server that adds this header to
+every message and removes copies a sender wrote in its name (RFC 8601 requires both): without
+its own header on a message, one the sender forged would be the only one there.
 
 The desks' own emails come from `WFM_SMTP_FROM` with the desk's address as `Reply-To`, so
 customers answer the desk. Sign outgoing mail for `WFM_SMTP_FROM`'s domain (SPF, DKIM) so it is

@@ -1096,7 +1096,7 @@ func (q *Queries) ListServiceCustomers(ctx context.Context, arg ListServiceCusto
 }
 
 const listServiceDesks = `-- name: ListServiceDesks :many
-SELECT service_desks.project_id, service_desks.portal_name, service_desks.portal_description, service_desks.portal_access, service_desks.self_signup, service_desks.created_at, service_desks.updated_at, service_desks.email_address, service_desks.email_request_type_id, service_desks.email_senders, projects.id, projects.key, projects.name, projects.description, projects.lead_id, projects.template, projects.open_role_id, projects.issue_counter, projects.archived_at, projects.created_at, projects.updated_at, projects.risks_decisions
+SELECT service_desks.project_id, service_desks.portal_name, service_desks.portal_description, service_desks.portal_access, service_desks.self_signup, service_desks.created_at, service_desks.updated_at, service_desks.email_address, service_desks.email_request_type_id, service_desks.email_senders, projects.id, projects.key, projects.name, projects.description, projects.lead_id, projects.template, projects.open_role_id, projects.issue_counter, projects.archived_at, projects.created_at, projects.updated_at, projects.risks_decisions, projects.archived_by
 FROM service_desks JOIN projects ON projects.id = service_desks.project_id
 WHERE projects.archived_at IS NULL
 ORDER BY lower(service_desks.portal_name)
@@ -1139,6 +1139,7 @@ func (q *Queries) ListServiceDesks(ctx context.Context) ([]ListServiceDesksRow, 
 			&i.Project.CreatedAt,
 			&i.Project.UpdatedAt,
 			&i.Project.RisksDecisions,
+			&i.Project.ArchivedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -1195,6 +1196,7 @@ SELECT i.id, i.project_id, i.number, i.type_id, i.parent_id, i.summary, i.descri
 FROM issues i
 JOIN statuses st ON st.id = i.status_id AND lower(st.name) = 'pending approval'
 JOIN service_requests sr ON sr.issue_id = i.id
+JOIN projects pj ON pj.id = i.project_id AND pj.archived_at IS NULL
 WHERE sr.request_type_id IS NOT NULL
   AND EXISTS (
     SELECT 1 FROM approval_approvers aa
@@ -1215,7 +1217,8 @@ type PendingApprovalRequestsRow struct {
 }
 
 // Requests waiting for a person's decision (still in Pending approval: one that has moved on no
-// longer waits for it), latest public activity first.
+// longer waits for it), latest public activity first. An archived desk's requests take no
+// decisions, so they aren't listed.
 func (q *Queries) PendingApprovalRequests(ctx context.Context, arg PendingApprovalRequestsParams) ([]PendingApprovalRequestsRow, error) {
 	rows, err := q.db.Query(ctx, pendingApprovalRequests, arg.UserID, arg.Lim)
 	if err != nil {

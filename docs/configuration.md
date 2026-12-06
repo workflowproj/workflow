@@ -124,6 +124,7 @@ Durations such as `1w 2d 3h` count working days and weeks; see [time-tracking.md
 | `WFM_WORKER_POLL_INTERVAL` | `1s` | how often workers look for new jobs. Without a pooler they are also woken by `NOTIFY`; behind one they only poll, so this is the pickup delay (minimum `100ms`) |
 | `WFM_SCM_RECONCILE_INTERVAL` | `30m` | `0` disables |
 | `WFM_AUTOMATION_MAX_DEPTH` | `5` | maximum chain of rules triggering rules |
+| `WFM_EXPORT_MAX_ROWS` | `10000` | the most issues one CSV export of search results holds ([Search](search.md#export-to-csv)) |
 | `WFM_WEBHOOK_ALLOW_PRIVATE` | `false` | allow outbound calls to any private address (prefer the allowlist below) |
 | `WFM_OUTBOUND_ALLOWED_HOSTS` | — | host names (or `.domain` suffixes) that may resolve to private addresses, e.g. a self-hosted Mattermost |
 

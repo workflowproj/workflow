@@ -57,7 +57,8 @@ feature gates and no licence keys.
 - **Risks and decisions**: a risk register scored by likelihood × impact with a heat map, and a
   decision log with ADR export, in their own project tabs and out of sprint planning; work links
   to the risks it mitigates and the decisions it implements.
-- **Search**: a JQL-like query language compiled to SQL, with saved and shared filters.
+- **Search**: a JQL-like query language compiled to SQL, with saved and shared filters, bulk
+  changes to up to 1,000 results at a time (edit, change status, delete) and CSV export.
 - **Reports and dashboards**: lead and cycle time, burndown and burnup, velocity, cumulative flow
   and breakdowns, on personal and shared dashboards.
 - **Time tracking**: estimates, work logs, a burndown in hours and a timesheet.
@@ -70,8 +71,8 @@ feature gates and no licence keys.
 - **Identity**: sign-in with any OpenID Connect provider, groups from sign-in tokens, single and
   back-channel logout, directory sync from Google Workspace or Keycloak, SCIM 2.0, and local
   accounts with two-factor authentication.
-- **Notifications**: in the app and by email, immediately or in a daily digest, plus Slack and
-  Mattermost channels.
+- **Notifications**: @mentions, in the app and by email, immediately or in a daily digest, plus
+  Slack and Mattermost channels.
 - **API and AI assistants**: a REST API (OpenAPI 3.1), access tokens, and an MCP server so Claude
   and other assistants can work with issues as you.
 - **Import from Jira**: Cloud or Data Center projects with their history, re-runnable while teams
@@ -128,6 +129,7 @@ The reference pages live in [`docs/`](docs/) and are published at
 | [Workflows as code](docs/workflows.md) | The YAML format, CEL reference, versioning and migration |
 | [Releases](docs/releases.md) | Release pages, readiness, release notes and What's new, tags and deployments |
 | [Programmes](docs/programmes.md) | Initiatives across team projects: the roadmap, forecasts, cross-team dependencies |
+| [Projects](docs/projects.md) | Archiving a finished project (read-only), restoring and deleting it |
 | [Timelines](docs/timeline.md) | Project, programme and saved timelines: dates, dependencies and sharing |
 | [Search](docs/search.md) | The query language |
 | [Risks and decisions](docs/risks-decisions.md) | The risk register, the decision log, scoring and their links |

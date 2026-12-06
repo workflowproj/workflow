@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/workflowproj/workflow/internal/mention"
 )
 
 // Email is the view model of the plain-text and HTML bodies.
@@ -207,8 +209,10 @@ func quote(s string) string {
 }
 
 // Excerpt shortens comment text for an email, keeping line breaks and cutting on a word.
-// Markdown stays as written: plain text shows it as is, HTML renders a safe inline subset.
+// Markdown stays as written (except mentions, which read "@Name"): plain text shows it as is,
+// HTML renders a safe inline subset.
 func Excerpt(s string, max int) string {
+	s = mention.Plain(s)
 	s = strings.TrimSpace(strings.ReplaceAll(strings.ToValidUTF8(s, ""), "\r\n", "\n"))
 	for strings.Contains(s, "\n\n\n") {
 		s = strings.ReplaceAll(s, "\n\n\n", "\n\n")

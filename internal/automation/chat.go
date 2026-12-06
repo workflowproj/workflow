@@ -20,6 +20,7 @@ import (
 	"github.com/workflowproj/workflow/internal/db"
 	"github.com/workflowproj/workflow/internal/db/dbq"
 	"github.com/workflowproj/workflow/internal/jobs"
+	"github.com/workflowproj/workflow/internal/mention"
 	"github.com/workflowproj/workflow/internal/tracker"
 )
 
@@ -387,7 +388,7 @@ func (s *Service) chatEventDetails(ctx context.Context, ev jobs.DomainEvent, kin
 			e.Category = c
 		}
 	case "comment.created":
-		e.CommentBody = str("body")
+		e.CommentBody = mention.Plain(str("body"))
 	case "sprint.started", "sprint.completed":
 		e.Name = str("name")
 		if id, err := uuid.Parse(str("sprintId")); err == nil {

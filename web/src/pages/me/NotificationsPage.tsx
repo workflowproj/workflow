@@ -97,7 +97,12 @@ export function NotificationsPage() {
                       {n.issueKey}
                     </Link>
                   )}
-                  {n.actor && <span>{n.actor.displayName}</span>}
+                  {n.actor && (
+                    <span>
+                      {n.actor.displayName}
+                      {n.kind === "mentioned" && " mentioned you"}
+                    </span>
+                  )}
                   <When iso={n.createdAt} />
                 </p>
               </div>

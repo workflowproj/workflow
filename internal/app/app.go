@@ -25,6 +25,7 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/workflowproj/workflow/internal/automation"
+	"github.com/workflowproj/workflow/internal/bulk"
 	"github.com/workflowproj/workflow/internal/config"
 	"github.com/workflowproj/workflow/internal/db"
 	"github.com/workflowproj/workflow/internal/db/dbq"
@@ -77,6 +78,8 @@ type App struct {
 	OAuth *oauth.Server
 	// JiraImport imports projects from Jira Cloud or Data Center.
 	JiraImport *jiraimport.Service
+	// Bulk applies one change to many issues in the background.
+	Bulk *bulk.Service
 	// ServiceDesk runs service projects: the customer portal, queues, SLAs and approvals.
 	ServiceDesk *servicedesk.Service
 }
@@ -189,6 +192,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, pool *pgxpoo
 	}
 	a.Scim = &scim.Handler{Pool: pool, Q: dbq.New(pool), Prov: a.Prov, BaseURL: cfg.HooksPublicURL + "/scim/v2", Log: log.With("module", "scim")}
 	a.JiraImport = jiraimport.New(pool, box, cfg, a.Tracker, enq, log.With("module", "jira-import"))
+	a.Bulk = bulk.New(pool, a.Tracker, enq, log.With("module", "bulk"))
 
 	if runWorkers {
 		rcfg.Workers = a.workers()
@@ -207,7 +211,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, pool *pgxpoo
 	a.Server = &httpapi.Server{
 		Cfg: cfg, Log: log.With("module", "http"), Pool: pool, Q: dbq.New(pool), Tracker: a.Tracker, Auth: a.Auth, Prov: a.Prov,
 		SCM: a.SCM, Automation: a.Automation, Jobs: enq, Hub: a.Hub, Box: box, Mailer: a.Mailer, OAuth: a.OAuth,
-		Notify: a.Notify, Local: a.Local, JiraImport: a.JiraImport, ServiceDesk: a.ServiceDesk,
+		Notify: a.Notify, Local: a.Local, JiraImport: a.JiraImport, ServiceDesk: a.ServiceDesk, Bulk: a.Bulk,
 	}
 	return a, nil
 }

@@ -239,9 +239,14 @@ func TestEscapeMarkdown(t *testing.T) {
 		"*bold* _it_ `code` ~x~ a|b":  `\*bold\* \_it\_ \` + "`" + `code\` + "`" + ` \~x\~ a\|b`,
 		"[@Ada](mention:123) <b>hi":   `\[@Ada\](mention:123) \<b\>hi`,
 		"see https://x.test/a_b*c ok": "see https://x.test/a_b*c ok",
-		"Line one\nLine two\n\nNext":  "Line one\\\nLine two\n\nNext",
-		"> quoted":                    `\> quoted`,
-		`back\slash`:                  `back\\slash`,
+		// A word that starts like an address can't smuggle in a link, an image or HTML.
+		"https://[Signin](https://evil.test)":   `https://\[Signin\](https://evil.test)`,
+		"https://![x](https://evil.test/p.png)": `https://!\[x\](https://evil.test/p.png)`,
+		"http://<img src=x>":                    `http://\<img src=x\>`,
+		"https://en.test/wiki/Mail_(disambig)":  "https://en.test/wiki/Mail_(disambig)",
+		"Line one\nLine two\n\nNext":            "Line one\\\nLine two\n\nNext",
+		"> quoted":                              `\> quoted`,
+		`back\slash`:                            `back\\slash`,
 	} {
 		if got := EscapeMarkdown(in); got != want {
 			t.Errorf("EscapeMarkdown(%q) = %q, want %q", in, got, want)
@@ -268,5 +273,13 @@ func TestDMARCPass(t *testing.T) {
 	fail, _ := Parse(eml("Authentication-Results: mx.desk.test; dmarc=fail header.from=customer.test", "From: x@customer.test", "", "b"))
 	if fail.DMARCPass("mx.desk.test") {
 		t.Fatal("dmarc=fail is not a pass")
+	}
+	// A header the sender wrote in the trusted server's name sits below the server's own.
+	forged, _ := Parse(eml(
+		"Authentication-Results: mx.desk.test; dmarc=fail header.from=customer.test",
+		"Authentication-Results: mx.desk.test; dmarc=pass header.from=customer.test",
+		"From: x@customer.test", "", "b"))
+	if forged.DMARCPass("mx.desk.test") {
+		t.Fatal("only the trusted server's topmost header counts")
 	}
 }

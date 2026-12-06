@@ -22,6 +22,9 @@ import (
 
 var priorities = []string{"highest", "high", "medium", "low", "lowest"}
 
+// Priorities lists the issue priorities, highest first.
+func Priorities() []string { return slices.Clone(priorities) }
+
 // Opt is a PATCH field: Set reports presence, Value may be nil to clear.
 type Opt[T any] struct {
 	Set   bool
@@ -69,7 +72,14 @@ type IssuePatch struct {
 	DueDate     Opt[time.Time]
 	Labels      *[]string
 	ReleaseIDs  *[]uuid.UUID
-	Fields      map[string]any
+	// LabelsAdd/LabelsRemove and ReleaseIDsAdd/ReleaseIDsRemove change the issue's labels and
+	// fix versions relative to what it has when the change is applied (bulk changes), keeping
+	// the rest. They apply on top of Labels and ReleaseIDs when those are set too.
+	LabelsAdd        []string
+	LabelsRemove     []string
+	ReleaseIDsAdd    []uuid.UUID
+	ReleaseIDsRemove []uuid.UUID
+	Fields           map[string]any
 	// Estimates in seconds. Setting the original estimate on an issue without a remaining
 	// estimate sets that too.
 	OriginalEstimate  Opt[int64]
@@ -305,6 +315,9 @@ func (s *Service) CreateIssue(ctx context.Context, actor *authz.Actor, in IssueI
 				return err
 			}
 		}
+		if _, err := s.notifyMentions(ctx, q, actor, p, issue, "", issue.Description); err != nil {
+			return err
+		}
 		return s.emit(ctx, tx, actor, p, &issue, "issue.created", map[string]any{"type": it.Key, "status": initial.Name})
 	})
 	return issue, p, err
@@ -350,13 +363,15 @@ func (s *Service) setReleases(ctx context.Context, q *dbq.Queries, p dbq.Project
 }
 
 func (s *Service) UpdateIssue(ctx context.Context, actor *authz.Actor, ref string, in IssuePatch) (dbq.Issue, dbq.Project, error) {
-	cur, p, access, err := s.IssueFor(ctx, actor, ref, authz.ProjectBrowse)
+	cur, p, access, err := s.IssueFor(ctx, actor, ref, authz.ProjectWrite)
 	if err != nil {
 		return cur, p, err
 	}
 	onlyAssignee := in.TypeKey == nil && in.Summary == nil && in.Description == nil && in.Priority == nil && !in.ReporterID.Set &&
 		!in.ParentKey.Set && !in.SprintID.Set && !in.StoryPoints.Set && !in.StartDate.Set && !in.DueDate.Set &&
-		in.Labels == nil && in.ReleaseIDs == nil && len(in.Fields) == 0 && !in.OriginalEstimate.Set && !in.RemainingEstimate.Set
+		in.Labels == nil && in.ReleaseIDs == nil && len(in.LabelsAdd) == 0 && len(in.LabelsRemove) == 0 &&
+		len(in.ReleaseIDsAdd) == 0 && len(in.ReleaseIDsRemove) == 0 &&
+		len(in.Fields) == 0 && !in.OriginalEstimate.Set && !in.RemainingEstimate.Set
 	if !onlyAssignee && !canEdit(access, actor, cur) {
 		return cur, p, apperr.Forbidden("you cannot edit %s", issueKey(p, cur))
 	}
@@ -573,8 +588,20 @@ func (s *Service) UpdateIssue(ctx context.Context, actor *authz.Actor, ref strin
 			record("dueDate", fmtDate(i.DueDate), fmtDate(in.DueDate.Value), nil, nil)
 			upd.DueDate = in.DueDate.Value
 		}
-		if in.Labels != nil {
-			labels, err := normalizeLabels(*in.Labels)
+		wantLabels := in.Labels
+		if len(in.LabelsAdd) > 0 || len(in.LabelsRemove) > 0 {
+			base := i.Labels
+			if wantLabels != nil {
+				base = *wantLabels
+			}
+			next, err := adjust(base, in.LabelsAdd, in.LabelsRemove, normalizeLabels)
+			if err != nil {
+				return err
+			}
+			wantLabels = &next
+		}
+		if wantLabels != nil {
+			labels, err := normalizeLabels(*wantLabels)
 			if err != nil {
 				return err
 			}
@@ -622,6 +649,25 @@ func (s *Service) UpdateIssue(ctx context.Context, actor *authz.Actor, ref strin
 				releaseIDs = &[]uuid.UUID{}
 			}
 		}
+		if len(in.ReleaseIDsAdd) > 0 || len(in.ReleaseIDsRemove) > 0 {
+			var base []uuid.UUID
+			if releaseIDs != nil {
+				base = *releaseIDs
+			} else {
+				cur, err := q.IssueReleases(ctx, i.ID)
+				if err != nil {
+					return err
+				}
+				for _, r := range cur {
+					base = append(base, r.ID)
+				}
+			}
+			next, _ := adjust(base, in.ReleaseIDsAdd, in.ReleaseIDsRemove, nil)
+			if newType.Kind != KindWork && len(in.ReleaseIDsAdd) > 0 {
+				return apperr.Invalid("releaseIds", "%s issues aren't part of releases", newType.Name)
+			}
+			releaseIDs = &next
+		}
 		if releaseIDs != nil {
 			before, err := q.IssueReleases(ctx, i.ID)
 			if err != nil {
@@ -663,6 +709,11 @@ func (s *Service) UpdateIssue(ctx context.Context, actor *authz.Actor, ref strin
 				return err
 			}
 		}
+		if out.Description != i.Description {
+			if _, err := s.notifyMentions(ctx, q, actor, p, out, i.Description, out.Description); err != nil {
+				return err
+			}
+		}
 		data := map[string]any{"fields": changedFields}
 		if slices.Contains(changedFields, "assignee") {
 			data["assigneeId"] = out.AssigneeID
@@ -670,6 +721,27 @@ func (s *Service) UpdateIssue(ctx context.Context, actor *authz.Actor, ref strin
 		return s.emit(ctx, tx, actor, p, &out, "issue.updated", data)
 	})
 	return out, p, err
+}
+
+// adjust adds and removes values, keeping the others in order and leaving out repeats. norm,
+// when given, normalises the values added and removed first.
+func adjust[T comparable](base, add, remove []T, norm func([]T) ([]T, error)) ([]T, error) {
+	if norm != nil {
+		var err error
+		if add, err = norm(add); err != nil {
+			return nil, err
+		}
+		if remove, err = norm(remove); err != nil {
+			return nil, err
+		}
+	}
+	out := []T{}
+	for _, v := range append(slices.Clone(base), add...) {
+		if !slices.Contains(remove, v) && !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	return out, nil
 }
 
 type change struct {

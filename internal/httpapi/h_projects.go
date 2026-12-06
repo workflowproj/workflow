@@ -35,12 +35,16 @@ func (s *Server) ListProjectTemplates(ctx context.Context, _ api.ListProjectTemp
 	return out, nil
 }
 
-func (s *Server) ListProjects(ctx context.Context, _ api.ListProjectsRequestObject) (api.ListProjectsResponseObject, error) {
+func (s *Server) ListProjects(ctx context.Context, req api.ListProjectsRequestObject) (api.ListProjectsResponseObject, error) {
 	a, err := actor(ctx)
 	if err != nil {
 		return nil, err
 	}
-	ps, err := s.Tracker.ListProjects(ctx, a)
+	list := s.Tracker.ListProjects
+	if req.Params.Archived != nil && *req.Params.Archived {
+		list = s.Tracker.ListArchivedProjects
+	}
+	ps, err := list(ctx, a)
 	if err != nil {
 		return nil, err
 	}
@@ -66,6 +70,32 @@ func (s *Server) GetProject(ctx context.Context, req api.GetProjectRequestObject
 	}
 	v, err := s.Tracker.ProjectView(ctx, p, access)
 	return api.GetProject200JSONResponse(v), err
+}
+
+func (s *Server) ArchiveProject(ctx context.Context, req api.ArchiveProjectRequestObject) (api.ArchiveProjectResponseObject, error) {
+	a, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p, access, err := s.Tracker.ArchiveProject(ctx, a, req.ProjectKey)
+	if err != nil {
+		return nil, err
+	}
+	v, err := s.Tracker.ProjectView(ctx, p, access)
+	return api.ArchiveProject200JSONResponse(v), err
+}
+
+func (s *Server) RestoreProject(ctx context.Context, req api.RestoreProjectRequestObject) (api.RestoreProjectResponseObject, error) {
+	a, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p, access, err := s.Tracker.RestoreProject(ctx, a, req.ProjectKey)
+	if err != nil {
+		return nil, err
+	}
+	v, err := s.Tracker.ProjectView(ctx, p, access)
+	return api.RestoreProject200JSONResponse(v), err
 }
 
 func (s *Server) CreateProject(ctx context.Context, req api.CreateProjectRequestObject) (api.CreateProjectResponseObject, error) {

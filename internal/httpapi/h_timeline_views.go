@@ -17,7 +17,10 @@ func (s *Server) timelineViewView(ctx context.Context, a *authz.Actor, v tracker
 		Projects: make([]api.ProjectRef, 0, len(v.Projects)), HiddenProjects: v.HiddenProjects,
 	}
 	for _, p := range v.Projects {
-		out.Projects = append(out.Projects, api.ProjectRef{Id: p.ID, Key: p.Key, Name: p.Name})
+		out.Projects = append(out.Projects, tracker.ProjectRef(p))
+	}
+	if v.ArchivedProjects > 0 {
+		out.ArchivedProjects = &v.ArchivedProjects
 	}
 	if u, err := s.Q.GetUser(ctx, v.View.OwnerID); err == nil {
 		out.Owner = tracker.UserView(u)

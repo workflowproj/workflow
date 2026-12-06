@@ -28,6 +28,7 @@ import (
 	"github.com/workflowproj/workflow/internal/db"
 	"github.com/workflowproj/workflow/internal/db/dbq"
 	"github.com/workflowproj/workflow/internal/jobs"
+	"github.com/workflowproj/workflow/internal/mention"
 	"github.com/workflowproj/workflow/internal/netguard"
 	"github.com/workflowproj/workflow/internal/secure"
 	"github.com/workflowproj/workflow/internal/tracker"
@@ -315,14 +316,21 @@ func (s *Service) HandleDomainEvent(ctx context.Context, ev jobs.DomainEvent) er
 	if len(ev.Data) > 0 {
 		_ = json.Unmarshal(ev.Data, &data)
 	}
-	if err := s.notifyForEvent(ctx, ev, data); err != nil {
-		s.Log.Warn("notifications failed", "event", ev.Event, "error", err)
+	// A quiet change (a bulk change with notifications off) tells no one: no notifications and
+	// no chat messages. Webhooks and rules still run.
+	quiet, _ := data["quiet"].(bool)
+	if !quiet {
+		if err := s.notifyForEvent(ctx, ev, data); err != nil {
+			s.Log.Warn("notifications failed", "event", ev.Event, "error", err)
+		}
 	}
 	if err := s.dispatchWebhooks(ctx, ev, data); err != nil {
 		return err
 	}
-	if err := s.dispatchChat(ctx, ev, data); err != nil {
-		return err
+	if !quiet {
+		if err := s.dispatchChat(ctx, ev, data); err != nil {
+			return err
+		}
 	}
 	return s.runRules(ctx, ev, data)
 }
@@ -682,6 +690,11 @@ func (s *Service) RunScheduled(ctx context.Context) error {
 		return err
 	}
 	for _, r := range due {
+		// An archived project's schedules keep their next run moving (above) but don't run, so
+		// restoring the project doesn't replay the runs it missed.
+		if p, err := s.Q.GetProject(ctx, r.ProjectID); err != nil || p.ArchivedAt != nil {
+			continue
+		}
 		var t Trigger
 		_ = json.Unmarshal(r.TriggerConfig, &t)
 		issues, err := s.Tracker.SearchProject(ctx, authz.AutomationActor(r.ID, 0), r.ProjectID, t.JQL, 100)
@@ -702,7 +715,7 @@ func (s *Service) RunScheduled(ctx context.Context) error {
 // ---------------------------------------------------------------------------
 // Notifications
 
-func (s *Service) notifyRecipients(ctx context.Context, issue dbq.Issue, who string, except *uuid.UUID, kind, title, body string) error {
+func (s *Service) notifyRecipients(ctx context.Context, issue dbq.Issue, who string, except *uuid.UUID, kind, title, body string, skip ...uuid.UUID) error {
 	var ids []uuid.UUID
 	switch who {
 	case "assignee":
@@ -728,6 +741,7 @@ func (s *Service) notifyRecipients(ctx context.Context, issue dbq.Issue, who str
 		}
 		ids = append(ids, w...)
 	}
+	ids = slices.DeleteFunc(ids, func(id uuid.UUID) bool { return slices.Contains(skip, id) })
 	ids, err := s.Tracker.OnlyAgents(ctx, issue.ProjectID, ids)
 	if err != nil {
 		return err
@@ -757,7 +771,16 @@ func (s *Service) notifyForEvent(ctx context.Context, ev jobs.DomainEvent, data 
 	case "issue.transitioned":
 		return s.notifyRecipients(ctx, issue, "involved", ev.ActorID, "transitioned", title, fmt.Sprintf("Moved from %v to %v", data["from"], data["to"]))
 	case "comment.created":
-		return s.notifyRecipients(ctx, issue, "involved", ev.ActorID, "commented", title, fmt.Sprint(data["body"]))
+		// People the comment mentions were notified of that instead.
+		var mentioned []uuid.UUID
+		if ids, ok := data["mentioned"].([]any); ok {
+			for _, id := range ids {
+				if u, err := uuid.Parse(fmt.Sprint(id)); err == nil {
+					mentioned = append(mentioned, u)
+				}
+			}
+		}
+		return s.notifyRecipients(ctx, issue, "involved", ev.ActorID, "commented", title, mention.Plain(fmt.Sprint(data["body"])), mentioned...)
 	case "sla.breached":
 		return s.notifyRecipients(ctx, issue, "assignee", nil, "sla", title, fmt.Sprintf("%v breached", data["sla"]))
 	}

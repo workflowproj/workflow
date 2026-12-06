@@ -249,7 +249,9 @@ func EscapeMarkdown(text string) string {
 	for n, l := range lines {
 		words := strings.Split(l, " ")
 		for w, word := range words {
-			if !strings.HasPrefix(word, "http://") && !strings.HasPrefix(word, "https://") {
+			// A web address is left as written, unless it carries what could open a link, an image,
+			// HTML or code ("https://[text](address)").
+			if !(strings.HasPrefix(word, "http://") || strings.HasPrefix(word, "https://")) || strings.ContainsAny(word, "[]<>`\\") {
 				words[w] = inline.Replace(word)
 			}
 		}
@@ -277,7 +279,8 @@ func EscapeMarkdown(text string) string {
 
 // DMARCPass reports whether a trusted mail server (authservID, the first part of its
 // Authentication-Results header) says the sender's domain passed DMARC. Other servers' headers,
-// which a sender could have written, are ignored.
+// which a sender could have written, are ignored, and so is anything below the trusted server's
+// topmost header: a server adds its header above those the message arrived with.
 func (m *Message) DMARCPass(authservID string) bool {
 	if authservID == "" {
 		return false
@@ -292,6 +295,7 @@ func (m *Message) DMARCPass(authservID string) bool {
 				return true
 			}
 		}
+		return false
 	}
 	return false
 }
