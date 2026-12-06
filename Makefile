@@ -4,7 +4,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X github.com/workflowproj/workflow/internal/telemetry.Version=$(VERSION)
 DATABASE_URL ?= postgres://wfm:wfm@localhost:5432/wfm?sslmode=disable
 
-.PHONY: help tools generate generate-check build web web-dev embed-web test test-unit test-integration lint dev db-up db-down image security-tools security
+.PHONY: help tools generate generate-check build web embed-web test test-unit test-integration lint dev db-up db-down image security-tools security
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -31,8 +31,8 @@ embed-web: ## Copy the built UI into the Go embed directory
 build: ## Build the wfm binary (with the UI if built)
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/wfm ./cmd/wfm
 
-test-unit: ## Unit tests (no database)
-	go test ./internal/rank/... ./internal/workflow/... ./internal/search/... ./internal/netguard/... ./internal/scm/... ./internal/identity/
+test-unit: ## Unit tests: every package except the integration suite (no database)
+	go test $$(go list ./... | grep -v /internal/integration)
 
 test-integration: ## Integration tests (TEST_DATABASE_URL, or Testcontainers when Docker is available)
 	go test -count=1 ./internal/integration/...
