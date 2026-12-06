@@ -88,6 +88,11 @@ func (s *Service) scopeOf(ctx context.Context, c dbq.ScmConnection, repo dbq.Scm
 	}
 	sc := &scope{repo: repo, conn: c, projects: map[uuid.UUID]dbq.Project{}, allowed: map[string]bool{}}
 	for _, p := range projects {
+		// Git activity isn't linked to an archived project's issues (no links, smart commits or
+		// triggers), and isn't linked later when the project is restored.
+		if p.ArchivedAt != nil {
+			continue
+		}
 		sc.projects[p.ID] = p
 		sc.allowed[p.Key] = true
 		aliases, err := s.Q.ProjectKeyAliases(ctx, p.ID)

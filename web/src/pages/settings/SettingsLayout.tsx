@@ -39,9 +39,11 @@ export function SettingsLayout() {
   const { projectKey } = route.useParams();
   const { data: project } = useProject(projectKey);
   const matchRoute = useMatchRoute();
-  if (project && !hasPermission(project, "project.admin")) {
+  if (project && !hasPermission(project, "project.admin") && !project.canRestore) {
     return <EmptyState title="Project administrators only" body="You need the project admin permission to change these settings." />;
   }
+  // An archived project's other settings can't change: General shows how to restore or delete it.
+  const archived = !!project?.archivedAt;
   // The workflow editor needs the whole width for its canvas; it has its own breadcrumb back.
   if (matchRoute({ to: "/projects/$projectKey/settings/workflows/$workflowId" })) {
     return (
@@ -53,7 +55,7 @@ export function SettingsLayout() {
   return (
     <div className="flex flex-col gap-6 p-6 md:flex-row">
       <nav aria-label="Project settings" className="flex shrink-0 gap-1 overflow-x-auto md:w-48 md:flex-col">
-        {sectionsFor(project?.template).map((s) => (
+        {(archived ? sections.slice(0, 1) : sectionsFor(project?.template)).map((s) => (
           <Link
             key={s.to}
             to={s.to}
@@ -68,7 +70,19 @@ export function SettingsLayout() {
         ))}
       </nav>
       <div className="min-w-0 flex-1">
-        <Outlet />
+        {archived && !matchRoute({ to: "/projects/$projectKey/settings", params: { projectKey } }) ? (
+          <EmptyState
+            title="This project is archived"
+            body="Its settings can't change while it's archived. Restore it from General to change them."
+            action={
+              <Link to="/projects/$projectKey/settings" params={{ projectKey }} className="text-sm font-medium text-accent hover:underline">
+                Go to General
+              </Link>
+            }
+          />
+        ) : (
+          <Outlet />
+        )}
       </div>
     </div>
   );

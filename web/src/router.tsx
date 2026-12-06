@@ -142,7 +142,12 @@ const indexRoute = createRoute({
   },
 });
 
-const projectsRoute = createRoute({ getParentRoute: () => appRoute, path: "/projects", component: ProjectsPage });
+const projectsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects",
+  validateSearch: (s: Record<string, unknown>): { show?: "archived" } => ({ show: s.show === "archived" ? "archived" : undefined }),
+  component: ProjectsPage,
+});
 
 const projectRoute = createRoute({ getParentRoute: () => appRoute, path: "/projects/$projectKey", component: ProjectLayout });
 const projectIndexRoute = createRoute({

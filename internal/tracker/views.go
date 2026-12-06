@@ -53,6 +53,16 @@ func ReleaseView(r dbq.Release, issueCount, doneCount int) api.Release {
 	}
 }
 
+// ProjectRef is a project's short form, marked when it is archived.
+func ProjectRef(p dbq.Project) api.ProjectRef {
+	r := api.ProjectRef{Id: p.ID, Key: p.Key, Name: p.Name}
+	if p.ArchivedAt != nil {
+		archived := true
+		r.Archived = &archived
+	}
+	return r
+}
+
 func (s *Service) ProjectView(ctx context.Context, p dbq.Project, access authz.Access) (api.Project, error) {
 	v := api.Project{
 		Id: p.ID, Key: p.Key, Name: p.Name, Description: p.Description, Template: p.Template,
@@ -79,6 +89,17 @@ func (s *Service) ProjectView(ctx context.Context, p dbq.Project, access authz.A
 	}
 	if len(aliases) > 0 {
 		v.KeyAliases = &aliases
+	}
+	if p.ArchivedAt != nil {
+		v.ArchivedAt = p.ArchivedAt
+		if p.ArchivedBy != nil {
+			if u, err := s.Q.GetUser(ctx, *p.ArchivedBy); err == nil {
+				uv := UserView(u)
+				v.ArchivedBy = &uv
+			}
+		}
+		can := access.HasWhenActive(authz.ProjectAdmin)
+		v.CanRestore = &can
 	}
 	return v, nil
 }
@@ -346,7 +367,7 @@ func (s *Service) IssueDetail(ctx context.Context, actor *authz.Actor, i dbq.Iss
 		Resolution: base.Resolution, ResolvedAt: base.ResolvedAt, Rank: base.Rank, Version: base.Version, Fields: base.Fields,
 		Dev: base.Dev, StatusChangedAt: base.StatusChangedAt, CreatedAt: base.CreatedAt, UpdatedAt: base.UpdatedAt, TimeTracking: base.TimeTracking,
 		Description: i.Description,
-		Project:     api.ProjectRef{Id: p.ID, Key: p.Key, Name: p.Name},
+		Project:     ProjectRef(p),
 		Children:    []api.Issue{}, Links: []api.IssueLink{}, Development: []api.DevLink{}, Attachments: []api.Attachment{}, Releases: []api.Release{},
 		Deployments: []api.IssueDeployment{},
 	}

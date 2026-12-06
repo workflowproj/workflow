@@ -8,6 +8,9 @@ unrelated repository is ignored. Keys match in any case and with any separator, 
 from `feature/plat-12-checkout`, `PLAT-12_fix-totals` or `users/ada/Plat-12/try` links to PLAT-12
 even when its title never mentions the issue.
 
+Activity that names an issue in an archived project isn't linked, and smart commits don't act on
+it. It stays unlinked after the project is restored ([projects.md](projects.md)).
+
 What you get on each issue:
 
 - **Development panel**: branches, commits, pull/merge requests (state and review), latest

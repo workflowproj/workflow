@@ -435,7 +435,8 @@ func (s *Service) requestDetail(ctx context.Context, r portalRequest) (api.Porta
 		Key: base.Key, Summary: base.Summary, Status: base.Status, RequestType: base.RequestType, Desk: base.Desk,
 		Reporter: base.Reporter, Resolution: base.Resolution, CreatedAt: base.CreatedAt, UpdatedAt: base.UpdatedAt,
 		Role: api.PortalRequestDetailRole(r.role), Fields: []api.PortalFieldValue{}, Comments: []api.PortalComment{},
-		Attachments: []api.PortalAttachment{}, Participants: []api.PortalPerson{}, CanComment: r.role != "approver",
+		Attachments: []api.PortalAttachment{}, Participants: []api.PortalPerson{}, CanComment: r.role != "approver" && r.project.ArchivedAt == nil,
+		Closed: r.project.ArchivedAt != nil,
 	}
 	// The values of the request type's form fields, as they are now.
 	if rt, err := s.Q.GetRequestType(ctx, *r.request.RequestTypeID); err == nil {
@@ -480,7 +481,12 @@ func (s *Service) requestDetail(ctx context.Context, r portalRequest) (api.Porta
 	for _, a := range atts {
 		d.Attachments = append(d.Attachments, attachmentView(a))
 	}
-	if d.Approvals, err = s.approvalsView(ctx, r.issue.ID, &r.user.ID); err != nil {
+	// Nobody decides on a closed desk's approvals, so they're rendered as for an onlooker.
+	viewer := &r.user.ID
+	if r.project.ArchivedAt != nil {
+		viewer = nil
+	}
+	if d.Approvals, err = s.approvalsView(ctx, r.issue.ID, viewer); err != nil {
 		return d, err
 	}
 	parts, err := s.Q.ListParticipants(ctx, r.issue.ID)
@@ -549,12 +555,21 @@ func displayValue(v any) string {
 // ---------------------------------------------------------------------------
 // Replies, files and approvals from the portal
 
+// deskClosed refuses a change to a request of an archived service project: customers can still
+// read their requests, but the help centre takes no replies, files or decisions until restored.
+func deskClosed() error {
+	return apperr.Conflict("desk_closed", "This help centre is closed.")
+}
+
 // AddComment replies on a request from the portal (always public). A reply from the customer
 // while the request waits for them hands it back to support.
 func (s *Service) AddComment(ctx context.Context, actor *authz.Actor, key, body string) (api.PortalComment, error) {
 	r, err := s.requestFor(ctx, actor, key)
 	if err != nil {
 		return api.PortalComment{}, err
+	}
+	if r.project.ArchivedAt != nil {
+		return api.PortalComment{}, deskClosed()
 	}
 	if r.role == "approver" {
 		return api.PortalComment{}, apperr.Forbidden("approvers decide on a request; they do not join its conversation")
@@ -576,6 +591,9 @@ func (s *Service) Attach(ctx context.Context, actor *authz.Actor, key, filename,
 	r, err := s.requestFor(ctx, actor, key)
 	if err != nil {
 		return api.PortalAttachment{}, err
+	}
+	if r.project.ArchivedAt != nil {
+		return api.PortalAttachment{}, deskClosed()
 	}
 	if r.role == "approver" {
 		return api.PortalAttachment{}, apperr.Forbidden("approvers cannot add files to a request")
@@ -606,6 +624,9 @@ func (s *Service) Decide(ctx context.Context, actor *authz.Actor, key string, d 
 	r, err := s.requestFor(ctx, actor, key)
 	if err != nil {
 		return api.PortalRequestDetail{}, err
+	}
+	if r.project.ArchivedAt != nil {
+		return api.PortalRequestDetail{}, deskClosed()
 	}
 	if !d.Decision.Valid() {
 		return api.PortalRequestDetail{}, apperr.Invalid("decision", "decision is approve or decline")

@@ -133,6 +133,12 @@ originalEstimate is EMPTY AND statusCategory != Done
 `timeSpent`, `"Time to first response"` and `"Time to resolution"` (soonest breach first; stopped
 clocks and issues without the SLA last).
 
+## Archived projects
+
+Search leaves out archived projects, so saved filters and issue-list gadgets do too. An archived
+project's own **Issues** tab still lists its issues, and the API searches archived projects with
+`includeArchived=true`. See [projects.md](projects.md).
+
 ## Saved filters
 
 Save any query as a filter (Issues → Save). Shared filters are visible to everyone; only the

@@ -31,6 +31,10 @@ const (
 	ProjectAdmin    Permission = "project.admin"
 	// CustomerManage lets agents invite and remove a service project's customers.
 	CustomerManage Permission = "customer.manage"
+	// ProjectWrite is not a grantable permission: it is browse access to a project that is not
+	// archived. Writes that need no other permission (watching, linking, logging work, ranking)
+	// ask for it, so an archived project refuses them too. Roles cannot hold it (IsKnown).
+	ProjectWrite Permission = "project.write"
 )
 
 type PermissionInfo struct {
@@ -177,20 +181,41 @@ func (a *Actor) Name() string {
 	}
 }
 
-// Access is an actor's effective rights in one project.
+// Access is an actor's effective rights in one project. In an archived project only browsing
+// remains: Has reports every other permission (and ProjectWrite) as missing, so nothing in the
+// project changes until it is restored. HasWhenActive answers as if it were not archived, for
+// the few actions allowed on an archived project (restoring and deleting it).
 type Access struct {
-	Roles []string
-	perms map[Permission]bool
+	Roles    []string
+	perms    map[Permission]bool
+	archived bool
 }
 
-func (a Access) Has(p Permission) bool { return a.perms[p] }
+func (a Access) Has(p Permission) bool {
+	if p == ProjectWrite {
+		return a.perms[ProjectBrowse] && !a.archived
+	}
+	return a.perms[p] && (!a.archived || p == ProjectBrowse)
+}
+
+// HasWhenActive reports a permission regardless of the project being archived.
+func (a Access) HasWhenActive(p Permission) bool {
+	if p == ProjectWrite {
+		return a.perms[ProjectBrowse]
+	}
+	return a.perms[p]
+}
+
+// Archived reports that the project is archived (read-only).
+func (a Access) Archived() bool { return a.archived }
 
 func (a Access) CanBrowse() bool { return a.perms[ProjectBrowse] }
 
+// List names the permissions in effect (only browse in an archived project).
 func (a Access) List() []string {
 	var out []string
 	for _, p := range Permissions {
-		if a.perms[p.Key] {
+		if a.Has(p.Key) {
 			out = append(out, p.Key)
 		}
 	}
@@ -209,7 +234,15 @@ func NewAccess(roles []string, perms []string) Access {
 // Resolver computes project access, caching per actor (i.e. per request).
 type Resolver struct{ Q *dbq.Queries }
 
+// Access is the actor's rights in the project, read-only when the project row says it is archived
+// (every actor, automation and system included: their writes are refused too).
 func (r *Resolver) Access(ctx context.Context, actor *Actor, project dbq.Project) (Access, error) {
+	access, err := r.access(ctx, actor, project)
+	access.archived = project.ArchivedAt != nil
+	return access, err
+}
+
+func (r *Resolver) access(ctx context.Context, actor *Actor, project dbq.Project) (Access, error) {
 	if actor.Privileged() {
 		return Access{Roles: []string{"*"}, perms: allPermissions()}, nil
 	}
