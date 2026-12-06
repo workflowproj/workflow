@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.0](https://github.com/workflowproj/workflow/compare/v0.5.0...v0.6.0) (2026-12-06)
+
+
+### Features
+
+* archive and restore projects ([#66](https://github.com/workflowproj/workflow/issues/66)) ([2d86c08](https://github.com/workflowproj/workflow/commit/2d86c0800d6ca147a80f23b2fbeaab549deedeb5))
+* bulk changes and CSV export from search ([#68](https://github.com/workflowproj/workflow/issues/68)) ([b2bfc62](https://github.com/workflowproj/workflow/commit/b2bfc62ec2113d7dc8b7eb83f73fb5a0edffefb3))
+* mention people in comments and descriptions ([#67](https://github.com/workflowproj/workflow/issues/67)) ([40ea3d8](https://github.com/workflowproj/workflow/commit/40ea3d8f499f5dc150d6bec07c0057a1400175d3))
+* **service-desk:** read email to the desks from an IMAP mailbox ([#70](https://github.com/workflowproj/workflow/issues/70)) ([3352fde](https://github.com/workflowproj/workflow/commit/3352fdec0c8f6ddb4d7ec86972d52156b61226f6))
+* **service-desk:** take email to the service desks through a webhook ([#69](https://github.com/workflowproj/workflow/issues/69)) ([4ee666f](https://github.com/workflowproj/workflow/commit/4ee666f80ef40df74c46bcddae3bfaa4a85cfdd2))
+
+
+### Bug Fixes
+
+* export an archived project's issues to CSV ([#72](https://github.com/workflowproj/workflow/issues/72)) ([369729c](https://github.com/workflowproj/workflow/commit/369729cf9f5b8a87a016a189611db2d486cc59a4))
+
 ## [0.5.0](https://github.com/workflowproj/workflow/compare/v0.4.1...v0.5.0) (2026-12-01)
 
 
