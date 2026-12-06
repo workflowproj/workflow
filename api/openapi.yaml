@@ -5735,7 +5735,7 @@ components:
       type: object
       required: [kind, label, description, delivery, defaultDelivery]
       properties:
-        kind: { type: string, description: 'Notification kind: assigned, commented, transitioned or automation' }
+        kind: { type: string, description: 'Notification kind: assigned, mentioned, commented, transitioned, automation, sla, requests or approvals' }
         label: { type: string }
         description: { type: string }
         delivery: { $ref: '#/components/schemas/EmailDelivery' }

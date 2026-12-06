@@ -1,15 +1,18 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Markdown as MarkdownExt } from "@tiptap/markdown";
 import { Bold, Code, Heading2, Italic, Link2, List, ListOrdered, Quote, SquareCode, Strikethrough } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { mentionExtension, type MentionSuggestion } from "./mention-extension";
+import { MentionList } from "./MentionList";
 
 /**
  * MarkdownEditor is a Tiptap rich-text editor whose value is Markdown, the format the API
  * stores for descriptions and comments. Cmd/Ctrl+Enter calls onSubmit. `label` names the
- * editing area for assistive technology when no visible label is tied to it.
+ * editing area for assistive technology when no visible label is tied to it. With
+ * `mentionProject`, typing "@" offers the people who can browse that project to mention.
  */
 export function MarkdownEditor({
   value,
@@ -20,6 +23,7 @@ export function MarkdownEditor({
   minHeight = 96,
   className,
   label,
+  mentionProject,
 }: {
   value: string;
   onChange: (md: string) => void;
@@ -29,18 +33,46 @@ export function MarkdownEditor({
   minHeight?: number;
   className?: string;
   label?: string;
+  mentionProject?: string;
 }) {
+  const [mention, setMention] = useState<{ suggestion: MentionSuggestion; element: HTMLElement } | null>(null);
+  const mentionKeys = useRef<(e: KeyboardEvent) => boolean>(() => false);
+  const unmountMention = useRef<(() => void) | null>(null);
+  const project = useRef(mentionProject);
+  project.current = mentionProject;
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ link: { openOnClick: false, autolink: true } }),
       Placeholder.configure({ placeholder: placeholder ?? "Write something…" }),
       MarkdownExt,
+      mentionExtension({
+        enabled: () => !!project.current,
+        onOpen: (suggestion) => {
+          const element = document.createElement("div");
+          element.style.zIndex = "55"; // above dialogs (50), below toasts (60)
+          unmountMention.current = suggestion.mount(element);
+          setMention({ suggestion, element });
+        },
+        onChange: (suggestion) => setMention((m) => m && { ...m, suggestion }),
+        onClose: () => {
+          unmountMention.current?.();
+          unmountMention.current = null;
+          mentionKeys.current = () => false;
+          setMention(null);
+        },
+        onKeyDown: (e) => mentionKeys.current(e),
+      }),
     ],
     content: value,
     contentType: "markdown",
     autofocus: autoFocus ? "end" : false,
     editorProps: {
-      attributes: { class: "prose-wfm text-sm px-3 py-2.5 tiptap", style: `min-height:${minHeight}px`, ...(label ? { "aria-label": label } : {}) },
+      attributes: {
+        class: "prose-wfm text-sm px-3 py-2.5 tiptap",
+        style: `min-height:${minHeight}px`,
+        ...(label ? { "aria-label": label } : {}),
+        ...(mentionProject ? { "aria-autocomplete": "list" } : {}),
+      },
       handleKeyDown: (_view, e) => {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && onSubmit) {
           onSubmit();
@@ -51,6 +83,15 @@ export function MarkdownEditor({
     },
     onUpdate: ({ editor }) => onChange(editor.getMarkdown()),
   });
+
+  // Close the mention list if the editor goes away while it's open.
+  useEffect(
+    () => () => {
+      unmountMention.current?.();
+      unmountMention.current = null;
+    },
+    [],
+  );
 
   // External resets (e.g. clearing after a comment is posted).
   useEffect(() => {
@@ -119,6 +160,7 @@ export function MarkdownEditor({
         ))}
       </div>
       <EditorContent editor={editor} />
+      {mention && mentionProject && <MentionList suggestion={mention.suggestion} element={mention.element} project={mentionProject} keys={mentionKeys} />}
     </div>
   );
 }

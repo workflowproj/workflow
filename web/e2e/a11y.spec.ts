@@ -70,6 +70,8 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
   const sd = projectKey("AXSD");
   await a.post("/projects", { key: sd, name: `Help ${sd}`, template: "service" });
   const me = await a.get("/me");
+  // A comment with a mention (of yourself, so nobody is notified).
+  await a.post(`/issues/${story.key}/comments`, { body: `Thanks [@${me.displayName}](mention:${me.id})` });
   const types: { id: string; name: string; description: string; icon: string; issueType: { key: string }; group: string; position: number; fields: { field: string; label: string; required: boolean }[] }[] =
     await a.get(`/projects/${sd}/request-types`);
   const help = types.find((t) => t.name === "Get IT help")!;
@@ -140,6 +142,7 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
     ["initiative", `/browse/${initiative.key}`],
     ["epic with an initiative", `/browse/${epic.key}`],
     ["profile", "/profile"],
+    ["notifications", "/notifications"],
     ["timesheet", "/timesheet"],
     ["admin users", "/admin/users"],
     ["admin email", "/admin/email"],
@@ -190,6 +193,12 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
     await page.getByRole("button", { name: "Release", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Release 1.0" }).getByText(/not done/)).toBeVisible();
     await audit(page, `release dialog (${theme})`);
+    // The mention list, open in the comment composer.
+    await page.goto(`/browse/${story.key}`);
+    await page.getByRole("button", { name: "Add a comment…" }).click();
+    await page.getByRole("textbox", { name: "Comment" }).pressSequentially("@E2E");
+    await expect(page.getByRole("listbox", { name: "People to mention" })).toBeVisible();
+    await audit(page, `mention list (${theme})`);
     // The saved timeline's edit dialog.
     await page.goto(`/timeline?view=${timeline.id}`);
     await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -205,6 +214,8 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
   const fresh = await browser.newContext();
   const newcomer = await fresh.newPage();
   await signIn(newcomer, `e2e-a11y-${run.toLowerCase()}@example.com`, "Nia Newcomer");
+  // Nia mentions the admin, whose notifications then list it.
+  await api(newcomer.request).post(`/issues/${story.key}/comments`, { body: `Over to you [@${me.displayName}](mention:${me.id})` });
   for (const theme of ["light", "dark"] as const) {
     await newcomer.evaluate((t) => localStorage.setItem("wfm.theme", t), theme);
     await newcomer.goto("/timeline");
@@ -212,6 +223,12 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
     await audit(newcomer, `timeline without saved timelines (${theme})`);
   }
   await fresh.close();
+  for (const theme of ["light", "dark"] as const) {
+    await page.evaluate((t) => localStorage.setItem("wfm.theme", t), theme);
+    await page.goto("/notifications");
+    await expect(page.getByText("Nia Newcomer mentioned you").first()).toBeVisible();
+    await audit(page, `notifications with a mention (${theme})`);
+  }
   // The help centre's sign-up page, signed out.
   const anonDesk = await browser.newContext();
   const visitor = await anonDesk.newPage();

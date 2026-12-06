@@ -305,6 +305,9 @@ func (s *Service) CreateIssue(ctx context.Context, actor *authz.Actor, in IssueI
 				return err
 			}
 		}
+		if _, err := s.notifyMentions(ctx, q, actor, p, issue, "", issue.Description); err != nil {
+			return err
+		}
 		return s.emit(ctx, tx, actor, p, &issue, "issue.created", map[string]any{"type": it.Key, "status": initial.Name})
 	})
 	return issue, p, err
@@ -660,6 +663,11 @@ func (s *Service) UpdateIssue(ctx context.Context, actor *authz.Actor, ref strin
 		}
 		for _, c := range changes {
 			if err := s.history(ctx, q, i.ID, actor, c.field, c.from, c.to, c.fromRef, c.toRef); err != nil {
+				return err
+			}
+		}
+		if out.Description != i.Description {
+			if _, err := s.notifyMentions(ctx, q, actor, p, out, i.Description, out.Description); err != nil {
 				return err
 			}
 		}

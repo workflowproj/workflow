@@ -491,6 +491,9 @@ func (s *Service) transitionTx(ctx context.Context, tx pgx.Tx, q *dbq.Queries, a
 		if err := s.commentRecorded(ctx, q, actor, p, c, map[string]any{}); err != nil {
 			return i, err
 		}
+		if _, err := s.notifyMentions(ctx, q, actor, p, i, "", comment); err != nil {
+			return i, err
+		}
 		// The comment travels with the transition (one event, one notification), so the service
 		// desk can include a reply to the customer in its email.
 		event["commentId"] = c.ID

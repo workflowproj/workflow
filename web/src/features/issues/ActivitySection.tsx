@@ -142,7 +142,7 @@ function CommentItem({ comment: c }: { comment: Comment }) {
         </div>
         {draft !== null ? (
           <div className="mt-1.5">
-            <MarkdownEditor value={draft} onChange={setDraft} autoFocus onSubmit={submit} minHeight={72} />
+            <MarkdownEditor label="Edit comment" value={draft} onChange={setDraft} autoFocus onSubmit={submit} minHeight={72} mentionProject={issue.projectKey} />
             <div className="mt-2 flex gap-2">
               <Button size="sm" variant="primary" onClick={submit} loading={save.isPending} disabled={!draft.trim()}>
                 Save
@@ -220,11 +220,13 @@ function Composer() {
           <div className={cn(internal && "rounded-lg border-l-2 border-warning bg-warning-soft/40 p-2")}>
             {service && <VisibilityToggle value={visibility} onChange={setVisibility} />}
             <MarkdownEditor
+              label={!service ? "Comment" : internal ? "Internal note" : "Reply to the customer"}
               value={body}
               onChange={setBody}
               autoFocus
               onSubmit={submit}
               minHeight={80}
+              mentionProject={issue.projectKey}
               placeholder={!service ? "Add a comment… Markdown is supported" : internal ? "Only agents will see this note…" : "Reply to the customer… they get it by email too"}
             />
             <div className="mt-2 flex items-center gap-2">

@@ -135,6 +135,13 @@ func (s *Service) AddCommentWith(ctx context.Context, actor *authz.Actor, ref st
 			}
 		}
 		data := map[string]any{"commentId": c.ID, "body": truncate(body, 500)}
+		mentioned, err := s.notifyMentions(ctx, q, actor, p, i, "", body)
+		if err != nil {
+			return err
+		}
+		if len(mentioned) > 0 {
+			data["mentioned"] = mentioned // notified already: not again as "commented"
+		}
 		if err := s.commentRecorded(ctx, q, actor, p, c, data); err != nil {
 			return err
 		}
@@ -171,7 +178,7 @@ func (s *Service) UpdateComment(ctx context.Context, actor *authz.Actor, id uuid
 	if body == "" {
 		return dbq.Comment{}, apperr.Invalid("body", "comment cannot be empty")
 	}
-	_, i, p, err := s.commentForEdit(ctx, actor, id)
+	old, i, p, err := s.commentForEdit(ctx, actor, id)
 	if err != nil {
 		return dbq.Comment{}, err
 	}
@@ -179,6 +186,9 @@ func (s *Service) UpdateComment(ctx context.Context, actor *authz.Actor, id uuid
 	err = s.tx(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
 		var err error
 		if c, err = q.UpdateComment(ctx, dbq.UpdateCommentParams{ID: id, Body: body}); err != nil {
+			return err
+		}
+		if _, err := s.notifyMentions(ctx, q, actor, p, i, old.Body, body); err != nil {
 			return err
 		}
 		return publishOnly(ctx, tx, actor, p, &i)
