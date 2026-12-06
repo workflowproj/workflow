@@ -379,6 +379,13 @@ func TestJiraImportCloud(t *testing.T) {
 	eq(t, str(admin.issue("PLAT-9"), "summary"), "New in Jira 9", "new issue")
 	eq(t, e.count(`SELECT count(*) FROM issue_history h JOIN issues i ON i.id = h.issue_id WHERE i.number = 7 AND h.actor_type = 'import'`), 3, "PLAT-7 history rewritten, not duplicated")
 
+	// An archived target project refuses another run until it's restored.
+	admin.must("POST", "/api/v1/projects/PLAT/archive", nil, 200, nil)
+	r = admin.do("POST", w.path("/run"), nil)
+	eq(t, r.Status, 409, "no run into an archived project")
+	eq(t, str(r.JSON(), "code"), "project_archived", "says why")
+	admin.must("POST", "/api/v1/projects/PLAT/restore", nil, 200, nil)
+
 	// Credentials can be deleted after the import; the record stays.
 	admin.must("DELETE", w.path("/credentials"), nil, 200, &imp)
 	eq(t, imp["hasCredentials"].(bool), false, "credentials deleted")

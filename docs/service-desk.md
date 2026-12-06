@@ -240,6 +240,18 @@ may not raise requests in the desk gets `404`, like every other portal page; the
 check that customers cannot read unpublished notes, notes of projects the desk did not choose, or
 another desk's notes.
 
+## Closing a help desk
+
+Archiving the service project closes its help centre ([projects.md](projects.md)):
+
+- The help centre leaves the list customers choose from, and refuses new requests and sign-ups.
+- Customers can still read their requests, which say "This help centre is closed". Replies, files
+  and approval decisions are refused (`409 desk_closed`).
+- Agents can still read requests and queues, but can't change anything.
+- Nobody is notified of SLA breaches, while it's closed or after it's restored.
+
+Restoring the project opens the help centre again.
+
 ## Emails
 
 Customers get emails about their requests (notification kind **My requests**): the request was

@@ -6,7 +6,9 @@
 #   web       Node 22: npm ci + npm run build -> /src/web/dist
 #   ui-none   an empty UI (build with --build-arg UI_STAGE=ui-none when web/ is not needed;
 #             the binary then serves a "UI not built" page)
+#   go        Go toolchain with the module cache (shared by the two Go builds)
 #   build     Go: copies the UI into internal/webui/dist and builds a static binary
+#   fakejira  the fake Jira site the CI e2e job imports from (--target fakejira; never published)
 #   runtime   distroless static, non-root (default target)
 #
 # The Node and Go stages run on the build platform and cross-compile, so multi-arch builds
@@ -42,11 +44,13 @@ COPY internal/webui/dist/.gitkeep /src/web/dist/.gitkeep
 FROM ${UI_STAGE} AS ui
 
 # ---------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS go
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
+
+FROM go AS build
 COPY api/ api/
 COPY cmd/ cmd/
 COPY internal/ internal/
@@ -64,7 +68,28 @@ RUN --mount=type=cache,target=/go/pkg/mod \
       -o /out/wfm ./cmd/wfm
 
 # ---------------------------------------------------------------------------
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS runtime
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS distroless
+
+# ---------------------------------------------------------------------------
+# The fake Jira of internal/jiraimport/jiratest, for the CI e2e job's import test
+# (deploy/k3d/fakejira). Needs neither the UI nor the app binary.
+FROM go AS fakejira-build
+COPY internal/ internal/
+ARG TARGETOS TARGETARCH
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -buildvcs=false -ldflags "-s -w" -o /out/fakejira ./internal/jiraimport/jiratest/fakejira
+
+FROM distroless AS fakejira
+COPY --from=fakejira-build /out/fakejira /fakejira
+USER 65532:65532
+EXPOSE 8599
+ENTRYPOINT ["/fakejira"]
+
+# ---------------------------------------------------------------------------
+# Last, so it stays the default target.
+FROM distroless AS runtime
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="workflow" \
       org.opencontainers.image.description="Workflow platform: web, hooks and worker modes in one binary" \

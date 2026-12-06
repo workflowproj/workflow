@@ -103,11 +103,13 @@ LIMIT @lim;
 
 -- name: PendingApprovalRequests :many
 -- Requests waiting for a person's decision (still in Pending approval: one that has moved on no
--- longer waits for it), latest public activity first.
+-- longer waits for it), latest public activity first. An archived desk's requests take no
+-- decisions, so they aren't listed.
 SELECT sqlc.embed(i), sr.request_type_id
 FROM issues i
 JOIN statuses st ON st.id = i.status_id AND lower(st.name) = 'pending approval'
 JOIN service_requests sr ON sr.issue_id = i.id
+JOIN projects pj ON pj.id = i.project_id AND pj.archived_at IS NULL
 WHERE sr.request_type_id IS NOT NULL
   AND EXISTS (
     SELECT 1 FROM approval_approvers aa

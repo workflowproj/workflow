@@ -45,15 +45,18 @@ function useMode(): [Mode, (m: Mode) => void] {
 /**
  * IssueNavigator is the issue search: basic filters or a JQL editor, sortable results, saved
  * filters and the issue drawer. Its state lives in the URL (`jql`, `filter`, `issue`) so
- * searches can be shared; `onSearch` writes it back. `projectKey` scopes the default query.
+ * searches can be shared; `onSearch` writes it back. `projectKey` scopes the default query;
+ * `includeArchived` searches archived projects too.
  */
 export function IssueNavigator({
   projectKey,
   search,
   onSearch,
   title,
+  includeArchived = false,
 }: {
   projectKey?: string;
+  includeArchived?: boolean;
   search: NavigatorSearch;
   onSearch: (next: NavigatorSearch) => void;
   title?: string;
@@ -67,7 +70,7 @@ export function IssueNavigator({
   const active = filterById ?? (search.filter ? undefined : filters.data?.find((f) => sameJql(f.jql, jql)));
   const modified = !!active && !sameJql(active.jql, jql);
 
-  const results = useInfiniteQuery({ ...searchResultsQuery(jql), enabled: !waitingForFilter });
+  const results = useInfiniteQuery({ ...searchResultsQuery(jql, includeArchived), enabled: !waitingForFilter });
   const issues = useMemo(() => results.data?.pages.flatMap((p) => p.issues) ?? [], [results.data]);
   const total = results.data?.pages[0]?.total ?? 0;
 

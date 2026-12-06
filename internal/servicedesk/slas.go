@@ -329,6 +329,11 @@ func (s *Service) CheckBreaches(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
+			// An archived desk's clocks still run, but nobody is told about breaches meanwhile, and
+			// restoring it doesn't replay them: the breach is recorded as notified.
+			if p.ArchivedAt != nil {
+				return nil
+			}
 			name := sla.Metric(r.Metric).Name()
 			if m, err := q.ListSLAMetrics(ctx, p.ID); err == nil {
 				for _, x := range m {

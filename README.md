@@ -128,6 +128,7 @@ The reference pages live in [`docs/`](docs/) and are published at
 | [Workflows as code](docs/workflows.md) | The YAML format, CEL reference, versioning and migration |
 | [Releases](docs/releases.md) | Release pages, readiness, release notes and What's new, tags and deployments |
 | [Programmes](docs/programmes.md) | Initiatives across team projects: the roadmap, forecasts, cross-team dependencies |
+| [Projects](docs/projects.md) | Archiving a finished project (read-only), restoring and deleting it |
 | [Timelines](docs/timeline.md) | Project, programme and saved timelines: dates, dependencies and sharing |
 | [Search](docs/search.md) | The query language |
 | [Risks and decisions](docs/risks-decisions.md) | The risk register, the decision log, scoring and their links |

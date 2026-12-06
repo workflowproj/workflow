@@ -16,6 +16,7 @@ export function ProjectIssuesPage() {
       key={key}
       projectKey={key}
       title="Issues"
+      includeArchived={!!project?.archivedAt}
       search={search}
       onSearch={(next: NavigatorSearch) => navigate({ to: "/projects/$projectKey/issues", params: { projectKey }, search: { jql: next.jql, issue: next.issue } })}
     />

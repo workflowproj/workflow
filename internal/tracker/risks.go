@@ -362,7 +362,7 @@ func (s *Service) kindIssues(ctx context.Context, actor *authz.Actor, ref, kind,
 	for k, i := range issues {
 		ids[k] = i.ID
 	}
-	browsable, err := s.BrowsableProjectIDs(ctx, actor)
+	browsable, err := s.AllBrowsableProjectIDs(ctx, actor) // linked work in archived projects still counts
 	if err != nil {
 		return p, nil, nil, false, err
 	}
@@ -520,9 +520,12 @@ func (s *Service) Supersede(ctx context.Context, actor *authz.Actor, ref, byRef 
 	if !canEdit(access, actor, old) {
 		return old, apperr.Forbidden("you cannot edit %s", issueKey(p, old))
 	}
-	newer, np, _, err := s.IssueFor(ctx, actor, byRef, authz.ProjectBrowse)
-	if err != nil {
+	newer, np, _, err := s.IssueFor(ctx, actor, byRef, authz.ProjectWrite)
+	if apperr.IsNotFound(err) {
 		return old, apperr.Invalid("supersededByKey", "issue %s not found", byRef)
+	}
+	if err != nil {
+		return old, err // its project is archived
 	}
 	if newer.ID == old.ID {
 		return old, apperr.Invalid("supersededByKey", "a decision cannot supersede itself")

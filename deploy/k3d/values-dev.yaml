@@ -155,3 +155,15 @@ networkPolicy:
         ports:
           - port: 8080
             protocol: TCP
+      # The fake Jira site of the import wizard's e2e test (deploy/k3d/fakejira), when deployed:
+      # connection checks (web) and the scan and import jobs (worker).
+      - to:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: fakejira
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/name: fakejira
+        ports:
+          - port: 8599
+            protocol: TCP

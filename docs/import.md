@@ -102,6 +102,8 @@ mapping step (the dry run lists them).
   exponentially, up to a minute), other server errors are retried a few times.
 - An issue number already taken by an issue created here (outside the import) is skipped and
   reported.
+- A run into an archived project is refused until the project is restored
+  ([projects.md](projects.md)).
 - Moving issues between Jira projects after an import, or deleting issues or links in Jira, is
   not mirrored: moved issues stay where they were imported (and are reported), deleted ones stay.
 - The importer reads Jira with JQL `project = "KEY" AND key > "KEY-n" ORDER BY key`; it needs the
@@ -124,6 +126,12 @@ used by the tests (`-flavor datacenter` for Data Center) and prints its credenti
 server with `WFM_OUTBOUND_ALLOWED_HOSTS=127.0.0.1` (or `WFM_WEBHOOK_ALLOW_PRIVATE=true`) and run the
 wizard against `http://127.0.0.1:8599`. `E2E_FAKE_JIRA=http://127.0.0.1:8599 npx playwright test
 jira-import` runs the wizard's end-to-end test against it.
+
+In the k3d cluster, the fake runs as a Deployment (`deploy/k3d/fakejira`, built from the
+Dockerfile's `fakejira` target), and the development values let the app's pods reach it. The CI
+end-to-end job runs the wizard's test this way, with
+`E2E_FAKE_JIRA=http://fakejira.fakejira.svc:8599`. Only the app calls that address, so it doesn't
+need to resolve in the browser. The steps are in `deploy/k3d/fakejira/kustomization.yaml`.
 
 ---
 

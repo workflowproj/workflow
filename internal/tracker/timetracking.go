@@ -174,7 +174,7 @@ func (s *Service) ListWorklogs(ctx context.Context, actor *authz.Actor, ref stri
 
 // AddWorklog logs work on an issue; it needs permission to edit the issue.
 func (s *Service) AddWorklog(ctx context.Context, actor *authz.Actor, ref string, in WorklogInput) (dbq.Worklog, dbq.Issue, dbq.Project, error) {
-	i, p, access, err := s.IssueFor(ctx, actor, ref, authz.ProjectBrowse)
+	i, p, access, err := s.IssueFor(ctx, actor, ref, authz.ProjectWrite)
 	if err != nil {
 		return dbq.Worklog{}, i, p, err
 	}
@@ -246,7 +246,7 @@ func (s *Service) worklogForEdit(ctx context.Context, actor *authz.Actor, id uui
 	if err != nil {
 		return w, dbq.Issue{}, dbq.Project{}, apperr.NotFound("worklog")
 	}
-	i, p, access, err := s.IssueFor(ctx, actor, w.IssueID.String(), authz.ProjectBrowse)
+	i, p, access, err := s.IssueFor(ctx, actor, w.IssueID.String(), authz.ProjectWrite)
 	if err != nil {
 		if apperr.IsNotFound(err) {
 			return w, i, p, apperr.NotFound("worklog")

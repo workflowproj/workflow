@@ -53,6 +53,8 @@ Codes worth handling:
 | `validation_failed` | 422 | a workflow validator refused the transition |
 | `status_mapping_required` | 422 | publishing a workflow or changing a type's workflow removes statuses in use; resend with `statusMapping` |
 | `duplicate_key` | 409 | project key in use |
+| `project_archived` | 409 | the project is archived, so nothing in it can change until it's restored ([projects.md](projects.md)) |
+| `desk_closed` | 409 | the help centre's service project is archived: requests can be read but not replied to |
 | `too_large` | 413 | attachment over the size limit |
 
 A query error answers 400 with `position`, the character offset of the problem.
@@ -143,7 +145,8 @@ stream for one project (cookie or token auth); `?projects=PLAT,OPS` follows seve
 500), and `?projects=*` every project you can browse when the stream opens. The `ready` event
 lists the projects followed. Event names are domain events —
 `issue.created`, `issue.updated`, `issue.transitioned`, `issue.deleted`, `comment.created`,
-`sprint.started`, `sprint.completed`, `release.released`, `board.updated`, development activity
+`sprint.started`, `sprint.completed`, `release.released`, `board.updated`, `project.updated`
+(settings changed, archived or restored), development activity
 (`pr.opened`, `commit.pushed`, `deployment.completed`, …) — with data `{type, projectId, issueId, issueKey, actorId}`.
 Fetch the resource for its new state. A comment line is sent every 25 seconds to keep proxies
 from closing the connection.

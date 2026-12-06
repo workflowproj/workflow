@@ -10,6 +10,19 @@ SELECT p.* FROM projects p JOIN project_key_aliases a ON a.project_id = p.id WHE
 -- name: ListProjects :many
 SELECT * FROM projects WHERE archived_at IS NULL ORDER BY name;
 
+-- name: ListArchivedProjects :many
+SELECT * FROM projects WHERE archived_at IS NOT NULL ORDER BY name;
+
+-- name: ArchiveProject :one
+UPDATE projects SET archived_at = now(), archived_by = @archived_by, updated_at = now()
+WHERE id = @id AND archived_at IS NULL
+RETURNING *;
+
+-- name: RestoreProject :one
+UPDATE projects SET archived_at = NULL, archived_by = NULL, updated_at = now()
+WHERE id = $1
+RETURNING *;
+
 -- name: ListProjectsByIDs :many
 SELECT * FROM projects WHERE id = ANY(@ids::uuid[]);
 

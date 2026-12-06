@@ -475,7 +475,8 @@ func (s *Server) SearchIssues(ctx context.Context, req api.SearchIssuesRequestOb
 	if req.Params.Offset != nil {
 		offset = max(*req.Params.Offset, 0)
 	}
-	issues, total, err := s.Tracker.Search(ctx, a, deref(req.Params.Jql), limit, offset)
+	includeArchived := req.Params.IncludeArchived != nil && *req.Params.IncludeArchived
+	issues, total, err := s.Tracker.Search(ctx, a, deref(req.Params.Jql), limit, offset, includeArchived)
 	if err != nil {
 		return nil, err
 	}

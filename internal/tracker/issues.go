@@ -360,7 +360,7 @@ func (s *Service) setReleases(ctx context.Context, q *dbq.Queries, p dbq.Project
 }
 
 func (s *Service) UpdateIssue(ctx context.Context, actor *authz.Actor, ref string, in IssuePatch) (dbq.Issue, dbq.Project, error) {
-	cur, p, access, err := s.IssueFor(ctx, actor, ref, authz.ProjectBrowse)
+	cur, p, access, err := s.IssueFor(ctx, actor, ref, authz.ProjectWrite)
 	if err != nil {
 		return cur, p, err
 	}

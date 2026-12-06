@@ -47,7 +47,9 @@ func (s *Service) searchEnv(ctx context.Context, q *dbq.Queries, actor *authz.Ac
 		}
 		env.VisibleProjects = func() ([]uuid.UUID, error) { return ids, nil }
 	default:
-		env.VisibleProjects = func() ([]uuid.UUID, error) { return s.BrowsableProjectIDs(ctx, actor) }
+		// Archived projects count: their issues are still readable, and a key in one has to resolve
+		// for the project's own issue list and for progress under an archived epic.
+		env.VisibleProjects = func() ([]uuid.UUID, error) { return s.AllBrowsableProjectIDs(ctx, actor) }
 	}
 	for _, d := range defs {
 		env.CustomFields = append(env.CustomFields, search.CustomField{Key: d.Key, Name: d.Name, Type: d.Type})
@@ -65,9 +67,14 @@ type SearchQuery struct {
 	Offset       int
 }
 
-// Search runs JQL over the projects the actor can browse.
-func (s *Service) Search(ctx context.Context, actor *authz.Actor, jql string, limit, offset int) ([]dbq.Issue, int, error) {
-	ids, err := s.BrowsableProjectIDs(ctx, actor)
+// Search runs JQL over the projects the actor can browse: the active ones, and with
+// includeArchived the archived ones too (an archived project's own issue list).
+func (s *Service) Search(ctx context.Context, actor *authz.Actor, jql string, limit, offset int, includeArchived bool) ([]dbq.Issue, int, error) {
+	visible := s.BrowsableProjectIDs
+	if includeArchived {
+		visible = s.AllBrowsableProjectIDs
+	}
+	ids, err := visible(ctx, actor)
 	if err != nil {
 		return nil, 0, err
 	}

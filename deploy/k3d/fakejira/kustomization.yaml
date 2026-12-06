@@ -1,0 +1,15 @@
+# The fake Jira Cloud site of internal/jiraimport/jiratest, for the import wizard's end-to-end test
+# (web/e2e/jira-import.spec.ts) in the k3d cluster:
+#
+#   docker build --target fakejira -t fakejira:ci .
+#   k3d image import --cluster wfm fakejira:ci
+#   kubectl apply -k deploy/k3d/fakejira
+#   kubectl -n fakejira rollout status deployment/fakejira
+#   E2E_FAKE_JIRA=http://fakejira.fakejira.svc:8599 npm run e2e -- jira-import   # from web/
+#
+# Only the app's pods call the site (the browser just types its address into the wizard), so it
+# needs no ingress. deploy/k3d/values-dev.yaml lets the web and worker pods reach it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - fakejira.yaml

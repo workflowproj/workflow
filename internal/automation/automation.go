@@ -689,6 +689,11 @@ func (s *Service) RunScheduled(ctx context.Context) error {
 		return err
 	}
 	for _, r := range due {
+		// An archived project's schedules keep their next run moving (above) but don't run, so
+		// restoring the project doesn't replay the runs it missed.
+		if p, err := s.Q.GetProject(ctx, r.ProjectID); err != nil || p.ArchivedAt != nil {
+			continue
+		}
 		var t Trigger
 		_ = json.Unmarshal(r.TriggerConfig, &t)
 		issues, err := s.Tracker.SearchProject(ctx, authz.AutomationActor(r.ID, 0), r.ProjectID, t.JQL, 100)
