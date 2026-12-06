@@ -424,9 +424,5 @@ func (s *Service) message(to string, e Email, unsubURL, thread string) (mail.Mes
 }
 
 func (s *Service) threadID(issueID uuid.UUID) string {
-	host := "wfm"
-	if u, err := url.Parse(s.Cfg.PublicURL); err == nil && u.Hostname() != "" {
-		host = u.Hostname()
-	}
-	return "<issue." + issueID.String() + "@" + host + ">"
+	return "<issue." + issueID.String() + "@" + s.host() + ">"
 }

@@ -29,6 +29,9 @@
 <table role="presentation" class="wfm-bg" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f6f7f9;">
 <tr><td align="center" style="padding:24px 12px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  {{- if .ReplyAbove}}
+  <tr><td class="wfm-muted" style="padding:0 4px 12px;font-size:12px;line-height:18px;color:#5d6573;">{{.ReplyAbove}}</td></tr>
+  {{- end}}
   <tr><td class="wfm-muted" style="padding:0 4px 12px;font-size:13px;line-height:20px;font-weight:600;color:#5d6573;">{{.Brand}}</td></tr>
   <tr><td class="wfm-card" style="background-color:#ffffff;border:1px solid #e2e5eb;border-radius:8px;padding:24px;">
     <h1 class="wfm-ink" style="margin:0;font-size:18px;line-height:26px;font-weight:600;color:#171a21;">{{.Headline}}</h1>

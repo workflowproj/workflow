@@ -151,10 +151,19 @@ func (m Message) Build(from string, now time.Time) ([]byte, error) {
 	h("To", strings.Join(m.To, ", "))
 	h("Subject", mime.QEncoding.Encode("utf-8", m.Subject))
 	h("Date", now.UTC().Format(time.RFC1123Z))
-	h("Message-ID", "<"+randomID()+"@wfm>")
+	// A Message-ID in Headers (a service desk's reply token) replaces the random one.
+	id := "<" + randomID() + "@wfm>"
+	for k, v := range m.Headers {
+		if strings.EqualFold(k, "Message-ID") {
+			id = v
+		}
+	}
+	h("Message-ID", id)
 	h("MIME-Version", "1.0")
 	for k, v := range m.Headers {
-		h(textproto.CanonicalMIMEHeaderKey(k), v)
+		if !strings.EqualFold(k, "Message-ID") {
+			h(textproto.CanonicalMIMEHeaderKey(k), v)
+		}
 	}
 	part := func(w *multipart.Writer, ctype, body string) error {
 		pw, err := w.CreatePart(textproto.MIMEHeader{"Content-Type": {ctype + "; charset=utf-8"}, "Content-Transfer-Encoding": {"quoted-printable"}})

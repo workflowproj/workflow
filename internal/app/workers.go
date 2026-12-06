@@ -115,6 +115,7 @@ func (a *App) handlers() []handler {
 		reg(a.Bulk.Budget+4*time.Minute, a.Bulk.Work),
 		reg(time.Minute, func(ctx context.Context, _ jobs.BulkRescue) error { return a.Bulk.Rescue(ctx) }),
 		reg(time.Minute, a.ServiceDesk.HandleEvent),
+		reg(2*time.Minute, a.ServiceDesk.ProcessEmail),
 		reg(5*time.Minute, func(ctx context.Context, _ jobs.SLACheck) error { return a.ServiceDesk.CheckBreaches(ctx) }),
 		reg(30*time.Minute, a.ServiceDesk.RecomputeProject),
 	}
@@ -161,7 +162,8 @@ func (a *App) periodicJobs() []*river.PeriodicJob {
 }
 
 // maintenance purges expired sessions and OAuth tokens, anonymises users deleted upstream after
-// the retention period and prunes processed webhook payloads and old bulk changes.
+// the retention period and prunes processed webhook payloads, old inbound email and old bulk
+// changes.
 func (a *App) maintenance(ctx context.Context) error {
 	q := dbq.New(a.Pool)
 	if n, err := q.DeleteExpiredSessions(ctx); err != nil {
@@ -190,6 +192,9 @@ func (a *App) maintenance(ctx context.Context) error {
 		return err
 	}
 	if err := a.Local.Prune(ctx); err != nil {
+		return err
+	}
+	if err := a.ServiceDesk.PruneEmail(ctx); err != nil {
 		return err
 	}
 	if err := a.Bulk.Prune(ctx); err != nil {

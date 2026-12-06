@@ -293,6 +293,26 @@ type GroupMember struct {
 	CreatedAt time.Time
 }
 
+type InboundEmail struct {
+	ID          int64
+	MessageID   string
+	ReceivedVia string
+	EnvelopeTo  *string
+	FromAddress string
+	Subject     string
+	Size        int32
+	Raw         []byte
+	ProjectID   *uuid.UUID
+	Status      string
+	Outcome     *string
+	Reason      *string
+	IssueID     *uuid.UUID
+	CommentID   *uuid.UUID
+	NewCustomer bool
+	ReceivedAt  time.Time
+	ProcessedAt *time.Time
+}
+
 type Issue struct {
 	ID                       uuid.UUID
 	ProjectID                uuid.UUID
@@ -698,13 +718,16 @@ type ServiceCustomer struct {
 }
 
 type ServiceDesk struct {
-	ProjectID         uuid.UUID
-	PortalName        string
-	PortalDescription string
-	PortalAccess      string
-	SelfSignup        bool
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	ProjectID          uuid.UUID
+	PortalName         string
+	PortalDescription  string
+	PortalAccess       string
+	SelfSignup         bool
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	EmailAddress       *string
+	EmailRequestTypeID *uuid.UUID
+	EmailSenders       string
 }
 
 type ServiceDeskReleaseProject struct {

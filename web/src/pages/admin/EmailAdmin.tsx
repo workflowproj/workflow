@@ -1,10 +1,11 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Send } from "lucide-react";
-import { api, unwrap } from "@/api/client";
+import { api, unwrap, type Schemas } from "@/api/client";
 import { useMe } from "@/api/queries";
 import { Badge, Button, PageHeader, PageSpinner, useToast } from "@/components/ui";
 import { ErrorBox } from "@/components/ErrorBox";
 import { Callout, CopyField, SettingsSection } from "@/features/settings/common";
+import { formatDateTime, relativeTime } from "@/lib/format";
 
 const tlsLabel = { starttls: "STARTTLS", tls: "TLS", none: "unencrypted" } as const;
 
@@ -24,7 +25,7 @@ export function EmailAdmin() {
   const minutes = Math.round(s.batchWindowSeconds / 60);
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="Email" subtitle="Outgoing email for notifications and daily digests. People choose what they get in their profile." />
+      <PageHeader title="Email" subtitle="Outgoing email for notifications and daily digests, and email to service desks. People choose what they get in their profile." />
       <SettingsSection
         title="Outgoing email"
         description="Configured with environment variables on the server."
@@ -88,6 +89,7 @@ export function EmailAdmin() {
         )}
         <p className="border-t border-line px-4 py-3 text-[13px] text-muted">The test email goes to you{me ? ` (${me.email})` : ""} right away, so connection or sign-in problems show here instead of in the logs.</p>
       </SettingsSection>
+      <IncomingEmail inbound={s.inbound} />
       <SettingsSection title="Notification emails" description="What people get unless they change it in Profile → Email notifications.">
         <ul className="flex flex-col gap-1.5 p-4 text-sm">
           <li>
@@ -100,5 +102,57 @@ export function EmailAdmin() {
         </ul>
       </SettingsSection>
     </div>
+  );
+}
+
+/** IncomingEmail: whether the server takes email for service desks, and where mail services send it. */
+function IncomingEmail({ inbound: i }: { inbound: Schemas["IncomingEmailStatus"] }) {
+  return (
+    <SettingsSection title="Incoming email" description="Email to service desks: each desk sets its own address in its help centre settings.">
+      <dl className="grid gap-x-6 gap-y-3 p-4 text-sm sm:grid-cols-[12rem_1fr]">
+        <dt className="text-muted">Receiving</dt>
+        <dd className="flex flex-wrap items-center gap-2">
+          {i.receiving ? <Badge tone="success">On</Badge> : <Badge tone="neutral">Off</Badge>}
+          <span className="text-[13px] text-muted">
+            {i.receiving ? `${i.desks} desk${i.desks === 1 ? " has" : "s have"} an email address` : "WFM_INBOUND_EMAIL_TOKEN isn't set"}
+          </span>
+        </dd>
+        {i.receiving && (
+          <>
+            <dt className="text-muted">Webhook</dt>
+            <dd className="flex min-w-0 flex-col gap-1">
+              <CopyField value={i.webhookUrl} />
+              <span className="text-[13px] text-muted">Mail services post each email here, with the token as a bearer token or the password of basic authentication.</span>
+            </dd>
+            <dt className="text-muted">Largest email</dt>
+            <dd className="text-[13px]">
+              {i.maxSizeMb} MB <span className="text-muted">(WFM_INBOUND_EMAIL_MAX_MB)</span>
+            </dd>
+            <dt className="text-muted">Replies by subject</dt>
+            <dd className="text-[13px]">
+              {i.trustedAuthservId ? (
+                <>
+                  Matched by &ldquo;[KEY-1]&rdquo; when <code className="font-mono">{i.trustedAuthservId}</code> says the sender passed DMARC
+                </>
+              ) : (
+                <span className="text-muted">Off: replies are matched by the emails they answer (set WFM_INBOUND_EMAIL_AUTHSERV_ID to also match by subject)</span>
+              )}
+            </dd>
+            <dt className="text-muted">Last email</dt>
+            <dd className="text-[13px]" title={i.lastReceivedAt ? formatDateTime(i.lastReceivedAt) : undefined}>
+              {i.lastReceivedAt ? relativeTime(i.lastReceivedAt) : <span className="text-muted">None yet</span>}
+            </dd>
+          </>
+        )}
+      </dl>
+      {!i.receiving && (
+        <div className="px-4 pb-4">
+          <Callout title="Take email for service desks">
+            Set <code>WFM_INBOUND_EMAIL_TOKEN</code> to a long random value and restart, then have a mail service (a Cloudflare Email Worker, SendGrid, Mailgun, Postmark or your own mail server)
+            post each email to <code>{i.webhookUrl}</code>. The Deployment guide has a recipe for each.
+          </Callout>
+        </div>
+      )}
+    </SettingsSection>
   );
 }

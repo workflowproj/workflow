@@ -30,6 +30,19 @@ func TestBuildAlternative(t *testing.T) {
 	if msg.Header.Get("List-Unsubscribe") == "" {
 		t.Fatal("custom headers are kept")
 	}
+	if id := msg.Header.Get("Message-ID"); !strings.HasSuffix(id, "@wfm>") {
+		t.Fatalf("Message-ID = %q", id)
+	}
+	// A Message-ID of the caller's replaces the random one.
+	m.Headers["Message-Id"] = "<r.token@wfm.example.com>"
+	raw, _ = m.Build("Workflow <wfm@example.com>", time.Unix(0, 0))
+	if n := strings.Count(string(raw), "Message-Id:") + strings.Count(string(raw), "Message-ID:"); n != 1 {
+		t.Fatalf("%d Message-ID headers", n)
+	}
+	if again, _ := netmail.ReadMessage(strings.NewReader(string(raw))); again.Header.Get("Message-ID") != "<r.token@wfm.example.com>" {
+		t.Fatalf("Message-ID = %q", again.Header.Get("Message-ID"))
+	}
+	delete(m.Headers, "Message-Id")
 	_, params, _ := mime.ParseMediaType(msg.Header.Get("Content-Type"))
 	r := multipart.NewReader(msg.Body, params["boundary"])
 	var bodies []string

@@ -315,30 +315,48 @@ func (s *Service) CreateRequest(ctx context.Context, actor *authz.Actor, ref str
 	if err != nil {
 		return api.PortalRequestDetail{}, err
 	}
+	issue, err := s.createRequest(ctx, u, p, rt, it, issueIn, "portal", nil)
+	if err != nil {
+		return api.PortalRequestDetail{}, err
+	}
+	return s.PortalRequest(ctx, actor, tracker.IssueKey(p, issue))
+}
+
+// createRequest raises a request of a type for a customer, from the portal or by email (the
+// channel and how the customer acted). onCreate runs in the request's transaction. With an
+// approval configured, the request then waits for it in the "Pending approval" status.
+func (s *Service) createRequest(ctx context.Context, u dbq.User, p dbq.Project, rt dbq.RequestType, it dbq.IssueType, issueIn tracker.IssueInput, channel string,
+	onCreate func(ctx context.Context, tx pgx.Tx, q *dbq.Queries, issue dbq.Issue) error) (dbq.Issue, error) {
 	issueIn.ProjectKey, issueIn.TypeKey = p.Key, it.Key
 	approval := decodeApproval(rt.Approval)
 	waiting := false
 	issueIn.OnCreate = func(ctx context.Context, tx pgx.Tx, q *dbq.Queries, issue dbq.Issue) error {
-		if _, err := q.UpsertServiceRequest(ctx, dbq.UpsertServiceRequestParams{IssueID: issue.ID, ProjectID: p.ID, RequestTypeID: &rt.ID, Channel: "portal"}); err != nil {
+		if _, err := q.UpsertServiceRequest(ctx, dbq.UpsertServiceRequestParams{IssueID: issue.ID, ProjectID: p.ID, RequestTypeID: &rt.ID, Channel: channel}); err != nil {
 			return err
 		}
 		if approval != nil {
 			var err error
-			waiting, err = s.startApproval(ctx, tx, q, p, issue, *approval)
-			return err
+			if waiting, err = s.startApproval(ctx, tx, q, p, issue, *approval); err != nil {
+				return err
+			}
+		}
+		if onCreate != nil {
+			return onCreate(ctx, tx, q, issue)
 		}
 		return nil
 	}
-	issue, _, err := s.Tracker.CreateIssue(ctx, authz.PortalActor(u, p.ID), issueIn)
+	actor := authz.PortalActor(u, p.ID)
+	actor.Via = channel
+	issue, _, err := s.Tracker.CreateIssue(ctx, actor, issueIn)
 	if err != nil {
-		return api.PortalRequestDetail{}, err
+		return issue, err
 	}
 	if waiting {
-		if moved, err := s.Tracker.TransitionToStatus(ctx, deskActor(u, "portal"), issue.ID, statusPendingApproval, ""); err != nil || !moved {
+		if moved, err := s.Tracker.TransitionToStatus(ctx, deskActor(u, channel), issue.ID, statusPendingApproval, ""); err != nil || !moved {
 			s.Log.Warn("request needs an approval but could not move to "+statusPendingApproval, "issue", issue.ID, "error", err)
 		}
 	}
-	return s.PortalRequest(ctx, actor, tracker.IssueKey(p, issue))
+	return issue, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -574,16 +592,28 @@ func (s *Service) AddComment(ctx context.Context, actor *authz.Actor, key, body 
 	if r.role == "approver" {
 		return api.PortalComment{}, apperr.Forbidden("approvers decide on a request; they do not join its conversation")
 	}
-	c, err := s.Tracker.AddCommentWith(ctx, authz.PortalActor(r.user, r.project.ID), r.issue.ID.String(), tracker.CommentInput{Body: body, Visibility: tracker.VisibilityPublic})
+	c, err := s.addReply(ctx, r, body, "portal", nil)
 	if err != nil {
 		return api.PortalComment{}, err
 	}
+	return api.PortalComment{Id: c.ID, Author: personView(r.user), Body: c.Body, CreatedAt: c.CreatedAt}, nil
+}
+
+// addReply posts a customer's reply on their request (always public), from the portal or by
+// email (via). A reply while the request waits for the customer hands it back to support.
+func (s *Service) addReply(ctx context.Context, r portalRequest, body, via string, onCreate func(ctx context.Context, tx pgx.Tx, q *dbq.Queries, c dbq.Comment) error) (dbq.Comment, error) {
+	actor := authz.PortalActor(r.user, r.project.ID)
+	actor.Via = via
+	c, err := s.Tracker.AddCommentWith(ctx, actor, r.issue.ID.String(), tracker.CommentInput{Body: body, Visibility: tracker.VisibilityPublic, OnCreate: onCreate})
+	if err != nil {
+		return c, err
+	}
 	if st, err := s.Q.GetStatusesByIDs(ctx, []uuid.UUID{r.issue.StatusID}); err == nil && len(st) == 1 && strings.EqualFold(st[0].Name, statusWaitingForCustomer) {
-		if _, err := s.Tracker.TransitionToStatus(ctx, deskActor(r.user, "portal"), r.issue.ID, statusWaitingForSupport, ""); err != nil {
+		if _, err := s.Tracker.TransitionToStatus(ctx, deskActor(r.user, via), r.issue.ID, statusWaitingForSupport, ""); err != nil {
 			s.Log.Warn("customer replied but the request did not go back to support", "issue", r.issue.ID, "error", err)
 		}
 	}
-	return api.PortalComment{Id: c.ID, Author: personView(r.user), Body: c.Body, CreatedAt: c.CreatedAt}, nil
+	return c, nil
 }
 
 // Attach adds a file to a request from the portal (portal files are the ones customers see).

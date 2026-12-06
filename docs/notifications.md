@@ -89,6 +89,12 @@ saying why the email was sent, with **Manage email notifications** and an unsubs
 Every email has a plain-text part and a simple HTML part with inline styles and no remote
 images; clients that support it get a dark version.
 
+Emails to customers about their requests are different when the desk takes email
+([service-desk.md](service-desk.md#email-to-the-desk)): they have the desk's address as
+`Reply-To`, start with a `##- Reply above this line -##` marker, and carry a signed
+`Message-ID` and an `X-Workflow-Loop` header, so a customer's answer is added to the request
+and an auto-reply is never answered.
+
 ### Unsubscribing
 
 Every notification email has a one-click unsubscribe link, also offered to mail clients

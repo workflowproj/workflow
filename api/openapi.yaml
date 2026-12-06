@@ -3532,6 +3532,21 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ServiceDesk' }
         default: { $ref: '#/components/responses/Problem' }
+  /projects/{projectKey}/service-desk/emails:
+    get:
+      operationId: listServiceDeskEmails
+      tags: [service-desk]
+      summary: The last 50 emails to the desk and what became of them (project admins)
+      parameters: [{ $ref: '#/components/parameters/ProjectKey' }]
+      responses:
+        "200":
+          description: Newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/InboundEmail' }
+        default: { $ref: '#/components/responses/Problem' }
   /projects/{projectKey}/request-types:
     get:
       operationId: listRequestTypes
@@ -5925,7 +5940,7 @@ components:
         has none (WFM_SMTP_HOST unset): the message is only logged and kept in memory.
     EmailStatus:
       type: object
-      required: [transport, from, publicUrl, unsubscribeUrl, batchWindowSeconds]
+      required: [transport, from, publicUrl, unsubscribeUrl, batchWindowSeconds, inbound]
       properties:
         transport: { $ref: '#/components/schemas/EmailTransport' }
         host: { type: string }
@@ -5936,6 +5951,18 @@ components:
         publicUrl: { type: string, description: Links in emails point here (WFM_PUBLIC_URL) }
         unsubscribeUrl: { type: string, description: One-click unsubscribe endpoint (on WFM_HOOKS_PUBLIC_URL) }
         batchWindowSeconds: { type: integer, description: Immediate emails wait this long so changes to one issue arrive as one email }
+        inbound: { $ref: '#/components/schemas/IncomingEmailStatus' }
+    IncomingEmailStatus:
+      type: object
+      description: Email to service desks
+      required: [receiving, webhookUrl, maxSizeMb, desks]
+      properties:
+        receiving: { type: boolean, description: WFM_INBOUND_EMAIL_TOKEN is set }
+        webhookUrl: { type: string }
+        maxSizeMb: { type: integer }
+        trustedAuthservId: { type: string, description: 'Whose Authentication-Results header is trusted (WFM_INBOUND_EMAIL_AUTHSERV_ID)' }
+        desks: { type: integer, description: Service desks with an email address }
+        lastReceivedAt: { type: string, format: date-time }
     EmailTestResult:
       type: object
       required: [to, transport]
@@ -6555,7 +6582,7 @@ components:
       description: 'Who may raise requests: customers = people on the customer list; organisation = also every organisation member (not guests)'
     ServiceDesk:
       type: object
-      required: [projectKey, portalName, portalDescription, portalAccess, selfSignup, portalUrl, customerCount, openProject, releaseNotesProjects]
+      required: [projectKey, portalName, portalDescription, portalAccess, selfSignup, portalUrl, customerCount, openProject, releaseNotesProjects, email]
       properties:
         projectKey: { type: string }
         portalName: { type: string }
@@ -6569,6 +6596,21 @@ components:
           type: array
           items: { $ref: '#/components/schemas/ProjectRef' }
           description: Software projects whose published release notes the help centre shows on its What's new page
+        email: { $ref: '#/components/schemas/ServiceDeskEmail' }
+    ServiceDeskEmail:
+      type: object
+      description: Email to the desk. Emails to its address become requests, and replies to its emails are added to their requests.
+      required: [senders, receiving, webhookUrl]
+      properties:
+        address: { type: string, description: 'The desk''s email address. Mail to it must reach Workflow: see webhookUrl' }
+        requestType: { $ref: '#/components/schemas/RequestTypeRef', description: 'New requests by email are of this type (without one, the desk only takes replies by email)' }
+        senders: { $ref: '#/components/schemas/EmailSenders' }
+        receiving: { type: boolean, description: 'Workflow receives email: the server''s administrator set WFM_INBOUND_EMAIL_TOKEN' }
+        webhookUrl: { type: string, description: Where a mail service posts the desk's email (the same for every desk) }
+    EmailSenders:
+      type: string
+      enum: [customers, anyone]
+      description: 'Who can raise requests by email: the desk''s customers, or anyone (an unknown sender gets a customer account)'
     ServiceDeskPatch:
       type: object
       properties:
@@ -6581,6 +6623,24 @@ components:
           maxItems: 50
           items: { type: string }
           description: Software projects (ones you can browse) whose published release notes the help centre shows; replaces the list
+        emailAddress: { type: string, maxLength: 254, description: The desk's email address; empty to stop taking email }
+        emailRequestTypeId: { type: string, description: The request type of new requests by email (one of this desk's); empty to take only replies }
+        emailSenders: { $ref: '#/components/schemas/EmailSenders' }
+    InboundEmail:
+      type: object
+      required: [id, receivedVia, from, subject, size, status, receivedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        receivedVia: { type: string, enum: [webhook, imap] }
+        from: { type: string }
+        subject: { type: string }
+        size: { type: integer }
+        status: { type: string, enum: [pending, processed, ignored, rejected] }
+        outcome: { type: string, enum: [request, reply], description: What a processed email became }
+        reason: { type: string, description: Why an email was ignored or rejected }
+        issueKey: { type: string, description: The request it raised or replied to }
+        receivedAt: { type: string, format: date-time }
+        processedAt: { type: string, format: date-time }
     FormFieldType:
       type: string
       enum: [text, textarea, select, multiselect, number, date, checkbox, url]
@@ -6793,7 +6853,7 @@ components:
       properties:
         issueKey: { type: string }
         requestType: { $ref: '#/components/schemas/RequestTypeRef' }
-        channel: { type: string, enum: [portal, agent] }
+        channel: { type: string, enum: [portal, agent, email] }
         slas: { type: array, items: { $ref: '#/components/schemas/Sla' } }
         approvals: { type: array, items: { $ref: '#/components/schemas/Approval' } }
         participants: { type: array, items: { $ref: '#/components/schemas/User' } }

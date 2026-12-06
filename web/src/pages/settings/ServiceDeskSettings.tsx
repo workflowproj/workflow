@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ListFilter, Megaphone, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ListFilter, Mail, Megaphone, Pencil, Plus, Trash2 } from "lucide-react";
 import { api, ApiError, unwrap } from "@/api/client";
 import { projectsQuery, providersQuery } from "@/api/queries";
-import { Button, EmptyState, Field, IconButton, Input, Modal, PageHeader, PageSpinner, Select, Textarea, useConfirm, useToast } from "@/components/ui";
+import { Badge, Button, EmptyState, Field, IconButton, Input, Modal, PageHeader, PageSpinner, Select, table, Textarea, useConfirm, useToast } from "@/components/ui";
 import { ErrorBox } from "@/components/ErrorBox";
 import { Callout, CopyField, SettingsSection, Switch } from "@/features/settings/common";
-import { queuesQuery, serviceDeskQuery, type Queue, type ServiceDesk } from "@/features/servicedesk/api";
+import { deskEmailsQuery, queuesQuery, requestTypesQuery, serviceDeskQuery, type InboundEmail, type Queue, type ServiceDesk } from "@/features/servicedesk/api";
+import { formatDateTime, relativeTime } from "@/lib/format";
 
 // ---------------------------------------------------------------------------
 // Help centre (portal) settings
@@ -28,6 +29,7 @@ export function PortalSettings() {
         desk.data && (
           <>
             <PortalForm key={desk.data.projectKey} desk={desk.data} />
+            <EmailSection key={`email-${desk.data.email.address ?? ""}`} desk={desk.data} />
             <WhatsNewSection desk={desk.data} />
           </>
         )
@@ -107,6 +109,178 @@ function WhatsNewSection({ desk }: { desk: ServiceDesk }) {
         </Button>
       </form>
     </SettingsSection>
+  );
+}
+
+/**
+ * EmailSection sets the desk's email address: emails to it become requests, and replies to the
+ * desk's emails are added to their requests. Mail reaches Workflow through a mail service that
+ * posts it to the server's webhook (set up by the server's administrator).
+ */
+function EmailSection({ desk }: { desk: ServiceDesk }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const e = desk.email;
+  const { data: types = [] } = useQuery(requestTypesQuery(desk.projectKey));
+  const [address, setAddress] = useState(e.address ?? "");
+  const [typeId, setTypeId] = useState(e.requestType?.id ?? "");
+  const [senders, setSenders] = useState(e.senders);
+  const save = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.PATCH("/projects/{projectKey}/service-desk", {
+          params: { path: { projectKey: desk.projectKey } },
+          body: { emailAddress: address.trim(), emailRequestTypeId: typeId, emailSenders: senders },
+        }),
+      ),
+    onSuccess: (d) => {
+      qc.setQueryData(["service-desk", desk.projectKey], d);
+      qc.invalidateQueries({ queryKey: ["service-desk-emails", desk.projectKey] });
+      toast.success(d.email.address ? "Email settings saved" : "The desk no longer takes email");
+    },
+  });
+  const errs = save.error instanceof ApiError ? save.error.fieldErrors() : {};
+  const dirty = address.trim() !== (e.address ?? "") || typeId !== (e.requestType?.id ?? "") || senders !== e.senders;
+  return (
+    <SettingsSection
+      title="Email"
+      description="Emails to the desk's address become requests, and customers can answer the desk's emails: their answers are added to the request as replies."
+    >
+      <form
+        className="flex flex-col gap-4 p-4"
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          save.mutate();
+        }}
+      >
+        {e.receiving ? (
+          e.address && (
+            <Callout title="Forward the address's mail to Workflow">
+              <p>
+                Your mail service posts each email for {e.address} to this server&apos;s email webhook. Your Workflow administrator has the details (Deployment guide, &ldquo;Incoming
+                email&rdquo;).
+              </p>
+              <div className="mt-2">
+                <CopyField value={e.webhookUrl} label="Copy webhook address" />
+              </div>
+            </Callout>
+          )
+        ) : (
+          <Callout tone="warning" title="This server doesn't receive email yet">
+            You can save the settings now; nothing arrives until your Workflow administrator sets WFM_INBOUND_EMAIL_TOKEN and points a mail service at the server&apos;s email webhook.
+          </Callout>
+        )}
+        <Field label="Email address" hint="Leave empty to stop taking email. The desk's emails come from Workflow's own address, with this one to reply to." error={errs.emailAddress}>
+          {(id) => <Input id={id} type="email" value={address} maxLength={254} placeholder="help@example.com" onChange={(ev) => setAddress(ev.target.value)} />}
+        </Field>
+        <Field
+          label="New requests by email"
+          hint="An email that doesn't answer one of the desk's emails raises a request of this type. Its form can only require a summary and a description."
+          error={errs.emailRequestTypeId}
+        >
+          {(id) => (
+            <Select id={id} value={typeId} onChange={(ev) => setTypeId(ev.target.value)}>
+              <option value="">None: only take replies by email</option>
+              {types.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1.5 text-[13px] font-medium">Who can raise requests by email</legend>
+          {(
+            [
+              ["customers", "The desk's customers", "Email from anyone else is turned away (and listed below)."],
+              ["anyone", "Anyone", "An unknown sender gets a customer account and is added to the desk's customers. Addresses at your sign-in domains are still turned away."],
+            ] as const
+          ).map(([v, label, hint]) => (
+            <label key={v} className="flex cursor-pointer items-start gap-2.5 rounded-md border border-line px-3 py-2.5 has-checked:border-accent has-checked:bg-accent-soft/40">
+              <input type="radio" name="email-senders" value={v} checked={senders === v} onChange={() => setSenders(v)} className="mt-1 accent-accent" />
+              <span>
+                <span className="block text-sm font-medium">{label}</span>
+                <span className="block text-[13px] text-muted">{hint}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        {save.error && !Object.keys(errs).length ? <ErrorBox error={save.error} /> : null}
+        <div>
+          <Button type="submit" variant="primary" loading={save.isPending} disabled={!dirty}>
+            Save email settings
+          </Button>
+        </div>
+      </form>
+      {e.address && <RecentEmails projectKey={desk.projectKey} />}
+    </SettingsSection>
+  );
+}
+
+const emailStatus: Record<InboundEmail["status"], { label: string; tone: "neutral" | "success" | "warning" | "danger" }> = {
+  pending: { label: "Waiting", tone: "neutral" },
+  processed: { label: "Added", tone: "success" },
+  ignored: { label: "Ignored", tone: "warning" },
+  rejected: { label: "Turned away", tone: "danger" },
+};
+
+/** RecentEmails lists the last emails to the desk and what became of each. */
+function RecentEmails({ projectKey }: { projectKey: string }) {
+  const q = useQuery(deskEmailsQuery(projectKey));
+  const list = q.data ?? [];
+  return (
+    <div className="border-t border-line">
+      <h3 className="px-4 pt-3 text-[13px] font-semibold">Recent emails</h3>
+      {q.error && <ErrorBox error={q.error} className="m-4" />}
+      {list.length === 0 ? (
+        <p className="flex items-center gap-2 px-4 pt-1 pb-4 text-[13px] text-muted">
+          <Mail aria-hidden className="size-4 text-faint" /> No emails yet.
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className={table}>
+            <caption className="sr-only">The last 50 emails to the desk</caption>
+            <thead>
+              <tr>
+                <th scope="col">Received</th>
+                <th scope="col">From</th>
+                <th scope="col">Subject</th>
+                <th scope="col">Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((m) => (
+                <tr key={m.id}>
+                  <td className="whitespace-nowrap text-muted" title={formatDateTime(m.receivedAt)}>
+                    {relativeTime(m.receivedAt)}
+                  </td>
+                  <td className="max-w-48 truncate" title={m.from}>
+                    {m.from || <span className="text-muted">Unknown</span>}
+                  </td>
+                  <td className="max-w-64 truncate" title={m.subject}>
+                    {m.subject || <span className="text-muted">No subject</span>}
+                  </td>
+                  <td className="text-[13px]">
+                    <Badge tone={emailStatus[m.status].tone}>{emailStatus[m.status].label}</Badge>{" "}
+                    {m.status === "processed" && m.issueKey ? (
+                      <>
+                        {m.outcome === "reply" ? "Reply on " : "Request "}
+                        <Link to="/browse/$issueKey" params={{ issueKey: m.issueKey }} className="font-medium text-accent hover:underline">
+                          {m.issueKey}
+                        </Link>
+                      </>
+                    ) : (
+                      m.reason && <span className="text-muted">{m.reason}</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -2894,6 +2894,23 @@ export interface paths {
         patch: operations["updateServiceDesk"];
         trace?: never;
     };
+    "/projects/{projectKey}/service-desk/emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The last 50 emails to the desk and what became of them (project admins) */
+        get: operations["listServiceDeskEmails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{projectKey}/request-types": {
         parameters: {
             query?: never;
@@ -5301,6 +5318,20 @@ export interface components {
             unsubscribeUrl: string;
             /** @description Immediate emails wait this long so changes to one issue arrive as one email */
             batchWindowSeconds: number;
+            inbound: components["schemas"]["IncomingEmailStatus"];
+        };
+        /** @description Email to service desks */
+        IncomingEmailStatus: {
+            /** @description WFM_INBOUND_EMAIL_TOKEN is set */
+            receiving: boolean;
+            webhookUrl: string;
+            maxSizeMb: number;
+            /** @description Whose Authentication-Results header is trusted (WFM_INBOUND_EMAIL_AUTHSERV_ID) */
+            trustedAuthservId?: string;
+            /** @description Service desks with an email address */
+            desks: number;
+            /** Format: date-time */
+            lastReceivedAt?: string;
         };
         EmailTestResult: {
             to: string;
@@ -5914,7 +5945,25 @@ export interface components {
             openProject: boolean;
             /** @description Software projects whose published release notes the help centre shows on its What's new page */
             releaseNotesProjects: components["schemas"]["ProjectRef"][];
+            email: components["schemas"]["ServiceDeskEmail"];
         };
+        /** @description Email to the desk. Emails to its address become requests, and replies to its emails are added to their requests. */
+        ServiceDeskEmail: {
+            /** @description The desk's email address. Mail to it must reach Workflow: see webhookUrl */
+            address?: string;
+            /** @description New requests by email are of this type (without one, the desk only takes replies by email) */
+            requestType?: components["schemas"]["RequestTypeRef"];
+            senders: components["schemas"]["EmailSenders"];
+            /** @description Workflow receives email: the server's administrator set WFM_INBOUND_EMAIL_TOKEN */
+            receiving: boolean;
+            /** @description Where a mail service posts the desk's email (the same for every desk) */
+            webhookUrl: string;
+        };
+        /**
+         * @description Who can raise requests by email: the desk's customers, or anyone (an unknown sender gets a customer account)
+         * @enum {string}
+         */
+        EmailSenders: "customers" | "anyone";
         ServiceDeskPatch: {
             portalName?: string;
             portalDescription?: string;
@@ -5922,6 +5971,35 @@ export interface components {
             selfSignup?: boolean;
             /** @description Software projects (ones you can browse) whose published release notes the help centre shows; replaces the list */
             releaseNotesProjectKeys?: string[];
+            /** @description The desk's email address; empty to stop taking email */
+            emailAddress?: string;
+            /** @description The request type of new requests by email (one of this desk's); empty to take only replies */
+            emailRequestTypeId?: string;
+            emailSenders?: components["schemas"]["EmailSenders"];
+        };
+        InboundEmail: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            receivedVia: "webhook" | "imap";
+            from: string;
+            subject: string;
+            size: number;
+            /** @enum {string} */
+            status: "pending" | "processed" | "ignored" | "rejected";
+            /**
+             * @description What a processed email became
+             * @enum {string}
+             */
+            outcome?: "request" | "reply";
+            /** @description Why an email was ignored or rejected */
+            reason?: string;
+            /** @description The request it raised or replied to */
+            issueKey?: string;
+            /** Format: date-time */
+            receivedAt: string;
+            /** Format: date-time */
+            processedAt?: string;
         };
         /** @enum {string} */
         FormFieldType: "text" | "textarea" | "select" | "multiselect" | "number" | "date" | "checkbox" | "url";
@@ -6152,7 +6230,7 @@ export interface components {
             issueKey: string;
             requestType?: components["schemas"]["RequestTypeRef"];
             /** @enum {string} */
-            channel?: "portal" | "agent";
+            channel?: "portal" | "agent" | "email";
             slas: components["schemas"]["Sla"][];
             approvals: components["schemas"]["Approval"][];
             participants: components["schemas"]["User"][];
@@ -12075,6 +12153,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServiceDesk"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listServiceDeskEmails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project key (or id) */
+                projectKey: components["parameters"]["ProjectKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboundEmail"][];
                 };
             };
             default: components["responses"]["Problem"];

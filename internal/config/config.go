@@ -145,6 +145,8 @@ type Config struct {
 
 	// Email. Without a host, messages are kept in memory (and logged) instead of sent.
 	SMTP SMTP
+	// InboundEmail receives email sent to service desks.
+	InboundEmail InboundEmail
 
 	RateLimit RateLimit
 	// TrustedProxies may set X-Forwarded-For (client addresses for limits, sessions and audit).
@@ -200,6 +202,22 @@ type SMTP struct {
 	Port                           int
 	TLS                            string // starttls, tls or none
 }
+
+// InboundEmail is email to service desks, posted to /hooks/email/inbound by a mail service.
+type InboundEmail struct {
+	// Token authenticates the mail service (Bearer token or Basic password); empty turns the
+	// webhook off.
+	Token string
+	// MaxBytes is the largest message accepted.
+	MaxBytes int64
+	// AuthservID names the mail server whose Authentication-Results header is trusted: a reply
+	// that only names its request in the subject ("[HELP-12]") is matched to it when that
+	// server says DMARC passed.
+	AuthservID string
+}
+
+// Configured reports whether service desks receive email.
+func (c InboundEmail) Configured() bool { return c.Token != "" }
 
 // Delivers reports whether email goes out through an SMTP server. Without one (WFM_SMTP_HOST
 // unset) messages are only logged and kept in memory, so nobody receives them.
@@ -344,6 +362,11 @@ func LoadFrom(get func(string) string) (*Config, error) {
 		},
 	}
 	c.HooksPublicURL = strings.TrimRight(e.str("WFM_HOOKS_PUBLIC_URL", c.PublicURL), "/")
+	c.InboundEmail = InboundEmail{
+		Token:      e.str("WFM_INBOUND_EMAIL_TOKEN", ""),
+		MaxBytes:   int64(e.integer("WFM_INBOUND_EMAIL_MAX_MB", 40)) << 20,
+		AuthservID: strings.ToLower(e.str("WFM_INBOUND_EMAIL_AUTHSERV_ID", "")),
+	}
 	// Limits are on by default in production only, so development and tests are not throttled.
 	on := func(n int) int {
 		if c.Production {
@@ -398,6 +421,12 @@ func LoadFrom(get func(string) string) (*Config, error) {
 	}
 	if _, err := netmail.ParseAddress(c.SMTP.From); err != nil {
 		e.errs = append(e.errs, fmt.Errorf("WFM_SMTP_FROM: %v", err))
+	}
+	if t := c.InboundEmail.Token; t != "" && len(t) < 24 {
+		e.errs = append(e.errs, errors.New("WFM_INBOUND_EMAIL_TOKEN: must be at least 24 characters (openssl rand -hex 24 makes one)"))
+	}
+	if c.InboundEmail.MaxBytes < 1<<20 || c.InboundEmail.MaxBytes > 200<<20 {
+		e.errs = append(e.errs, errors.New("WFM_INBOUND_EMAIL_MAX_MB: must be between 1 and 200"))
 	}
 	if c.ExportMaxRows < 1 {
 		e.errs = append(e.errs, fmt.Errorf("WFM_EXPORT_MAX_ROWS: must be at least 1, got %d", c.ExportMaxRows))

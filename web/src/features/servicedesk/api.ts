@@ -3,7 +3,7 @@ import { api, unwrap, type Schemas } from "@/api/client";
 
 /**
  * Service desk queries. Keys: ["service-desk", projectKey], ["request-types", projectKey],
- * ["customers", projectKey, q], ["queues", projectKey], ["queue", queueId, ...], ["slas", projectKey],
+ * ["customers", projectKey, q], ["queues", projectKey], ["service-desk-emails", projectKey], ["queue", queueId, ...], ["slas", projectKey],
  * ["issue", key, "request"] (under the issue, so live events refresh it), and for the portal
  * ["portal", ...].
  */
@@ -27,11 +27,20 @@ export type PortalRequestType = Schemas["PortalRequestType"];
 export type PortalRequest = Schemas["PortalRequest"];
 export type PortalRequestDetail = Schemas["PortalRequestDetail"];
 export type PortalFormField = Schemas["PortalFormField"];
+export type InboundEmail = Schemas["InboundEmail"];
 
 const project = (projectKey: string) => ({ params: { path: { projectKey } } });
 
 export const serviceDeskQuery = (projectKey: string) =>
   queryOptions({ queryKey: ["service-desk", projectKey], queryFn: () => unwrap(api.GET("/projects/{projectKey}/service-desk", project(projectKey))), staleTime: 30_000 });
+
+/** The last emails to a desk (project admins). */
+export const deskEmailsQuery = (projectKey: string) =>
+  queryOptions({
+    queryKey: ["service-desk-emails", projectKey],
+    queryFn: () => unwrap(api.GET("/projects/{projectKey}/service-desk/emails", project(projectKey))),
+    refetchInterval: 30_000,
+  });
 
 export const requestTypesQuery = (projectKey: string) =>
   queryOptions({ queryKey: ["request-types", projectKey], queryFn: () => unwrap(api.GET("/projects/{projectKey}/request-types", project(projectKey))), staleTime: 30_000 });
