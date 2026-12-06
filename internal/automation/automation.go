@@ -28,6 +28,7 @@ import (
 	"github.com/workflowproj/workflow/internal/db"
 	"github.com/workflowproj/workflow/internal/db/dbq"
 	"github.com/workflowproj/workflow/internal/jobs"
+	"github.com/workflowproj/workflow/internal/mention"
 	"github.com/workflowproj/workflow/internal/netguard"
 	"github.com/workflowproj/workflow/internal/secure"
 	"github.com/workflowproj/workflow/internal/tracker"
@@ -714,7 +715,7 @@ func (s *Service) RunScheduled(ctx context.Context) error {
 // ---------------------------------------------------------------------------
 // Notifications
 
-func (s *Service) notifyRecipients(ctx context.Context, issue dbq.Issue, who string, except *uuid.UUID, kind, title, body string) error {
+func (s *Service) notifyRecipients(ctx context.Context, issue dbq.Issue, who string, except *uuid.UUID, kind, title, body string, skip ...uuid.UUID) error {
 	var ids []uuid.UUID
 	switch who {
 	case "assignee":
@@ -740,6 +741,7 @@ func (s *Service) notifyRecipients(ctx context.Context, issue dbq.Issue, who str
 		}
 		ids = append(ids, w...)
 	}
+	ids = slices.DeleteFunc(ids, func(id uuid.UUID) bool { return slices.Contains(skip, id) })
 	ids, err := s.Tracker.OnlyAgents(ctx, issue.ProjectID, ids)
 	if err != nil {
 		return err
@@ -769,7 +771,16 @@ func (s *Service) notifyForEvent(ctx context.Context, ev jobs.DomainEvent, data 
 	case "issue.transitioned":
 		return s.notifyRecipients(ctx, issue, "involved", ev.ActorID, "transitioned", title, fmt.Sprintf("Moved from %v to %v", data["from"], data["to"]))
 	case "comment.created":
-		return s.notifyRecipients(ctx, issue, "involved", ev.ActorID, "commented", title, fmt.Sprint(data["body"]))
+		// People the comment mentions were notified of that instead.
+		var mentioned []uuid.UUID
+		if ids, ok := data["mentioned"].([]any); ok {
+			for _, id := range ids {
+				if u, err := uuid.Parse(fmt.Sprint(id)); err == nil {
+					mentioned = append(mentioned, u)
+				}
+			}
+		}
+		return s.notifyRecipients(ctx, issue, "involved", ev.ActorID, "commented", title, mention.Plain(fmt.Sprint(data["body"])), mentioned...)
 	case "sla.breached":
 		return s.notifyRecipients(ctx, issue, "assignee", nil, "sla", title, fmt.Sprintf("%v breached", data["sla"]))
 	}

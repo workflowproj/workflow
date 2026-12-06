@@ -25,6 +25,11 @@ requests that change data.
   answers 409 `version_conflict`.
 - Lists accept `limit` (and `offset` or a `before` cursor where noted).
 - Dates are `YYYY-MM-DD`; timestamps are RFC 3339 UTC.
+- Descriptions and comments are Markdown. A mention is a link with the `mention` scheme and the
+  person's user id, `[@Ada Lovelace](mention:0b6c3a8e-6f0e-4c58-9a51-2f1d7d3c9e10)`: writing one
+  through the API notifies them just as the editor does (see
+  [Mentions](notifications.md#mentions)). `GET /users?project=PLAT&q=ada` looks up the ids of
+  people who can browse a project.
 
 ## Errors
 

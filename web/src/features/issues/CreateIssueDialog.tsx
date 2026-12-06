@@ -321,6 +321,7 @@ function CreateIssueForm({ onClose, projectKey: initialProject, defaults, onCrea
           value={description}
           onChange={setDescription}
           onSubmit={submit}
+          mentionProject={project.key}
           placeholder={kind === "work" ? "Add more detail, steps to reproduce, acceptance criteria…" : "Add more detail…"}
           minHeight={kind === "work" ? 110 : 70}
         />

@@ -8,6 +8,7 @@ settings, by email: right away, in a daily digest, or not at all.
 | Kind | Who | Email by default |
 |---|---|---|
 | **Assigned to me** | the new assignee, when an issue is created for them or assigned to them | immediately |
+| **Mentions** | people [mentioned](#mentions) in a comment, an issue's description or a transition's comment | immediately |
 | **Comments** | the reporter, the assignee and everyone watching the issue | daily digest |
 | **Status changes** | the reporter, the assignee and everyone watching the issue, plus whoever a workflow transition's `notify` post-function names | daily digest |
 | **Automation** | whoever an automation rule's *Notify* action names | daily digest |
@@ -25,8 +26,27 @@ assigned to it makes you a watcher; anyone can watch or stop watching an issue f
 A [bulk change](search.md#change-many-issues-at-once) notifies people for each issue it changes,
 as changing them one by one would. Project or organisation admins can turn **Send
 notifications** off for one: then nobody gets in-app notifications, emails or chat messages
-about it. Webhooks, automation rules and help centre customers' emails are unaffected, and
+about it, including anyone its comment [mentions](#mentions). Webhooks, automation rules and help centre customers' emails are unaffected, and
 webhook payloads carry `"quiet": true` in `data`.
+
+### Mentions
+
+Type `@` in a comment, an issue's description (when creating or editing it) or a transition's
+comment, then a few letters of a name or email: Workflow lists the people who can see the
+project. Pick one with the arrow keys and Enter (or Tab), or click; Escape closes the list. The
+mention shows as the person's name, and they're notified once:
+
+- a comment that mentions someone who'd hear about it anyway (as its reporter, assignee or a
+  watcher) notifies them of the mention only, not also of the comment;
+- editing a comment or a description notifies only the people the edit adds;
+- mentions inside `code` or a code block are examples, and notify nobody.
+
+A mention never gives access. Only active people who can browse the project are notified: never
+customers, service accounts or you. So in a service project, an internal note's mentions reach
+agents only, and text from the help centre (a customer's request or reply) notifies nobody.
+Customers see a mention in a reply as plain text, "@Ada Lovelace".
+
+Mentioning someone doesn't make them a watcher.
 
 ## Email notifications
 

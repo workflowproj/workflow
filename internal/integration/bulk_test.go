@@ -277,6 +277,18 @@ func TestBulkQuiet(t *testing.T) {
 		}
 	}
 	eq(t, quiet, 2, "both transitions delivered")
+
+	// Nor is anyone told of a mention in a quiet change's comment; with notifications on, the mention is heard.
+	ada.createIssue("QT", "task", "Quiet mention", nil)
+	ada.createIssue("QT", "task", "Loud mention", nil)
+	e.DrainJobs()
+	hello := "Shipped, [@Mel](mention:" + mel.id() + ")"
+	op = ada.bulk(obj{"action": "transition", "issueKeys": []string{"QT-3"}, "notify": false, "transition": obj{"status": "Done", "comment": hello}})
+	eq(t, count(op, "succeeded"), 1, "moved quietly with a comment")
+	eq(t, unread(), before, "no notification for a quiet mention")
+	op = ada.bulk(obj{"action": "transition", "issueKeys": []string{"QT-4"}, "transition": obj{"status": "Done", "comment": hello}})
+	eq(t, count(op, "succeeded"), 1, "moved with a comment")
+	eq(t, unread(), before+1, "a mention in a bulk change's comment notifies")
 }
 
 // An archived project is read-only: a bulk change skips its issues and says why, and leaves
