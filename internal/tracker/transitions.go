@@ -793,6 +793,9 @@ func (s *Service) runNamedTransition(ctx context.Context, actor *authz.Actor, is
 		if err != nil {
 			return err
 		}
+		if access.Archived() {
+			return ArchivedError(p)
+		}
 		if !access.Has(authz.IssueTransition) {
 			return apperr.Forbidden("%s cannot transition issues in %s", actor.Name(), p.Key)
 		}
@@ -834,7 +837,7 @@ type MoveInput struct {
 
 // Move applies a board/backlog drop atomically: optional transition, sprint change and re-rank.
 func (s *Service) Move(ctx context.Context, actor *authz.Actor, ref string, in MoveInput) (dbq.Issue, dbq.Project, error) {
-	i, p, access, err := s.IssueFor(ctx, actor, ref, authz.ProjectBrowse)
+	i, p, access, err := s.IssueFor(ctx, actor, ref, authz.ProjectWrite)
 	if err != nil {
 		return i, p, err
 	}

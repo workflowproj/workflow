@@ -15,10 +15,10 @@ UPDATE timeline_views SET name = $2, description = $3, shared = $4, updated_at =
 DELETE FROM timeline_views WHERE id = $1;
 
 -- name: TimelineViewProjects :many
--- The (unarchived) projects of the given saved timelines, in each one's chosen order.
+-- The projects of the given saved timelines, archived ones included, in each one's chosen order.
 SELECT tvp.view_id, sqlc.embed(p)
 FROM timeline_view_projects tvp JOIN projects p ON p.id = tvp.project_id
-WHERE tvp.view_id = ANY(@view_ids::uuid[]) AND p.archived_at IS NULL
+WHERE tvp.view_id = ANY(@view_ids::uuid[])
 ORDER BY tvp.view_id, tvp.position;
 
 -- name: ClearTimelineViewProjects :exec

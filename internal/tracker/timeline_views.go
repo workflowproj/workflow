@@ -31,6 +31,9 @@ type TimelineView struct {
 	Projects []dbq.Project
 	// HiddenProjects counts the timeline's projects the viewer can't browse.
 	HiddenProjects int
+	// ArchivedProjects counts its archived projects the viewer can browse: they stay in the
+	// timeline, and show again once restored.
+	ArchivedProjects int
 }
 
 // TimelineViewInput creates or changes a saved timeline; Projects are project keys, in order.
@@ -98,8 +101,9 @@ func (s *Service) CreateTimelineView(ctx context.Context, actor *authz.Actor, in
 	return out, err
 }
 
-// UpdateTimelineView changes a saved timeline. Its projects that the actor can't browse stay in it,
-// after the ones they chose: someone editing a shared timeline mustn't drop what they can't see.
+// UpdateTimelineView changes a saved timeline. Its projects that the actor can't browse, and its
+// archived projects, stay in it after the ones they chose: someone editing a shared timeline
+// mustn't drop what they can't see, and an archived project comes back when it is restored.
 func (s *Service) UpdateTimelineView(ctx context.Context, actor *authz.Actor, id uuid.UUID, in TimelineViewInput) (TimelineView, error) {
 	if _, err := s.editableTimelineView(ctx, s.Q, actor, id); err != nil {
 		return TimelineView{}, err
@@ -134,7 +138,7 @@ func (s *Service) UpdateTimelineView(ctx context.Context, actor *authz.Actor, id
 			if err != nil {
 				return err
 			}
-			if !access.CanBrowse() {
+			if !access.CanBrowse() || row.Project.ArchivedAt != nil {
 				projects = append(projects, row.Project)
 			}
 		}
@@ -274,10 +278,13 @@ func (s *Service) timelineViews(ctx context.Context, actor *authz.Actor, q *dbq.
 			browse[row.Project.ID] = ok
 		}
 		v := &out[index[row.ViewID]]
-		if ok {
-			v.Projects = append(v.Projects, row.Project)
-		} else {
+		switch {
+		case !ok:
 			v.HiddenProjects++
+		case row.Project.ArchivedAt != nil:
+			v.ArchivedProjects++
+		default:
+			v.Projects = append(v.Projects, row.Project)
 		}
 	}
 	return out, nil

@@ -1378,6 +1378,11 @@ paths:
     get:
       operationId: listProjects
       tags: [projects]
+      parameters:
+        - name: archived
+          in: query
+          description: true lists only the archived projects the caller can browse; otherwise only active projects are listed
+          schema: { type: boolean, default: false }
       responses:
         "200":
           description: Projects the caller can browse
@@ -1433,9 +1438,43 @@ paths:
     delete:
       operationId: deleteProject
       tags: [projects]
+      description: Project administrators can delete a project, archived or not.
       parameters: [{ $ref: '#/components/parameters/ProjectKey' }]
       responses:
         "204": { description: Deleted }
+        default: { $ref: '#/components/responses/Problem' }
+  /projects/{projectKey}/archive:
+    post:
+      operationId: archiveProject
+      tags: [projects]
+      description: >-
+        Archive a project (project administrators): it becomes read-only and leaves project lists,
+        pickers and search. Its issues, boards and reports stay readable to the people who could
+        browse it; scheduled automation and SLA notifications pause, its help centre takes no
+        replies, and Git activity isn't linked to it. Every change is refused with 409
+        project_archived until it is restored.
+      parameters: [{ $ref: '#/components/parameters/ProjectKey' }]
+      responses:
+        "200":
+          description: Archived
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Project' }
+        default: { $ref: '#/components/responses/Problem' }
+  /projects/{projectKey}/restore:
+    post:
+      operationId: restoreProject
+      tags: [projects]
+      description: >-
+        Restore an archived project (its project administrators). Missed scheduled rules and SLA
+        breach notifications aren't replayed. Restoring an active project does nothing.
+      parameters: [{ $ref: '#/components/parameters/ProjectKey' }]
+      responses:
+        "200":
+          description: Restored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Project' }
         default: { $ref: '#/components/responses/Problem' }
   /projects/{projectKey}/members:
     get:
@@ -2553,6 +2592,10 @@ paths:
       tags: [search]
       parameters:
         - { name: jql, in: query, schema: { type: string, default: '' } }
+        - name: includeArchived
+          in: query
+          description: Also search archived projects the caller can browse (an archived project's own issue list)
+          schema: { type: boolean, default: false }
         - { $ref: '#/components/parameters/Limit' }
         - { $ref: '#/components/parameters/Offset' }
       responses:
@@ -4321,7 +4364,13 @@ components:
         keyAliases: { type: array, items: { type: string } }
         risksDecisions: { type: boolean, description: The Risks and decisions section is on (risk register and decision log) }
         createdAt: { type: string, format: date-time }
-        myPermissions: { type: array, items: { type: string } }
+        myPermissions:
+          type: array
+          items: { type: string }
+          description: The caller's permissions in effect (only project.browse while the project is archived)
+        archivedAt: { type: string, format: date-time, description: Set while the project is archived (read-only) }
+        archivedBy: { $ref: '#/components/schemas/User' }
+        canRestore: { type: boolean, description: The caller may restore (or delete) this archived project }
     ProjectAccess: { type: string, enum: [open, private] }
     ProjectCreate:
       type: object
@@ -5133,6 +5182,7 @@ components:
         id: { type: string, format: uuid }
         key: { type: string }
         name: { type: string }
+        archived: { type: boolean, description: The project is archived (read-only) }
     IssueProgress:
       type: object
       required: [total, done, inProgress, points, donePoints]
@@ -5614,9 +5664,10 @@ components:
         owner: { $ref: '#/components/schemas/User' }
         projects:
           type: array
-          description: The timeline's projects that the caller can browse, in its order
+          description: The timeline's active projects that the caller can browse, in its order
           items: { $ref: '#/components/schemas/ProjectRef' }
         hiddenProjects: { type: integer, description: "How many of the timeline's projects the caller can't browse" }
+        archivedProjects: { type: integer, description: "How many of the timeline's projects are archived (they stay in it and show again when restored)" }
     TimelineViewInput:
       type: object
       required: [name, projects]
@@ -6718,7 +6769,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/PortalRequest'
         - type: object
-          required: [fields, comments, attachments, approvals, participants, canComment]
+          required: [fields, comments, attachments, approvals, participants, canComment, closed]
           properties:
             fields: { type: array, items: { $ref: '#/components/schemas/PortalFieldValue' } }
             comments: { type: array, items: { $ref: '#/components/schemas/PortalComment' } }
@@ -6726,6 +6777,9 @@ components:
             approvals: { type: array, items: { $ref: '#/components/schemas/Approval' } }
             participants: { type: array, items: { $ref: '#/components/schemas/PortalPerson' } }
             canComment: { type: boolean }
+            closed:
+              type: boolean
+              description: The help centre is closed (its service project is archived). The request can be read, but replies, files and approval decisions are refused.
     PortalCommentInput:
       type: object
       required: [body]

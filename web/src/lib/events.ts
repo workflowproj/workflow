@@ -23,7 +23,8 @@ export function eventsURL(scope: LiveScope): string | undefined {
 
 /**
  * useLiveEvents subscribes to server-sent events for the scope and invalidates cached queries so
- * boards, backlogs, searches, timelines, dashboards and open issues refresh live. Bursts are
+ * boards, backlogs, searches, timelines, dashboards, open issues and project details (archived or
+ * restored, renamed) refresh live. Bursts are
  * coalesced into one refetch after `debounceMs`. EventSource reconnects on its own (the server
  * sends `retry: 3000`).
  */
@@ -35,7 +36,13 @@ export function useLiveEvents(scope: LiveScope, { onEvent, debounceMs = 150 }: {
     const es = new EventSource(url);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const pending = new Set<string>();
+    let projectChanged = false;
     const flush = () => {
+      if (projectChanged) {
+        qc.invalidateQueries({ queryKey: ["projects"] });
+        qc.invalidateQueries({ queryKey: ["project"] });
+        projectChanged = false;
+      }
       for (const k of ["board", "backlog", "search", "sprints", "releases", "timeline", "metrics", "risks", "decisions", "programme"]) qc.invalidateQueries({ queryKey: [k] });
       for (const key of pending) {
         qc.invalidateQueries({ queryKey: ["issue", key] });
@@ -52,6 +59,7 @@ export function useLiveEvents(scope: LiveScope, { onEvent, debounceMs = 150 }: {
         return;
       }
       if (ev.issueKey) pending.add(ev.issueKey);
+      if (msg.type === "project.updated") projectChanged = true;
       clearTimeout(timer);
       timer = setTimeout(flush, debounceMs);
       onEvent?.(ev);

@@ -127,6 +127,11 @@ export function TimelinePage() {
               {view.hiddenProjects === 1 ? "1 project you can't browse is left out." : `${view.hiddenProjects} projects you can't browse are left out.`}
             </p>
           )}
+          {view && !!view.archivedProjects && (
+            <p className="text-xs text-muted">
+              {view.archivedProjects === 1 ? "1 archived project is left out." : `${view.archivedProjects} archived projects are left out.`}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {!view && keys.length > 0 && (

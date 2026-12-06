@@ -38,11 +38,25 @@ type ProjectWithAccess struct {
 	Access  authz.Access
 }
 
+// ListProjects lists the active (unarchived) projects the actor can browse.
 func (s *Service) ListProjects(ctx context.Context, actor *authz.Actor) ([]ProjectWithAccess, error) {
 	all, err := s.Q.ListProjects(ctx)
 	if err != nil {
 		return nil, err
 	}
+	return s.browsable(ctx, actor, all)
+}
+
+// ListArchivedProjects lists the archived projects the actor can browse.
+func (s *Service) ListArchivedProjects(ctx context.Context, actor *authz.Actor) ([]ProjectWithAccess, error) {
+	all, err := s.Q.ListArchivedProjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.browsable(ctx, actor, all)
+}
+
+func (s *Service) browsable(ctx context.Context, actor *authz.Actor, all []dbq.Project) ([]ProjectWithAccess, error) {
 	var out []ProjectWithAccess
 	for _, p := range all {
 		access, err := s.Authz.Access(ctx, actor, p)
@@ -65,6 +79,24 @@ func (s *Service) BrowsableProjectIDs(ctx context.Context, actor *authz.Actor) (
 	ids := make([]uuid.UUID, len(ps))
 	for i, p := range ps {
 		ids[i] = p.Project.ID
+	}
+	return ids, nil
+}
+
+// AllBrowsableProjectIDs adds the archived projects the actor can browse to BrowsableProjectIDs:
+// for an archived project's own issue list, and for progress that counts existing work wherever
+// it is.
+func (s *Service) AllBrowsableProjectIDs(ctx context.Context, actor *authz.Actor) ([]uuid.UUID, error) {
+	ids, err := s.BrowsableProjectIDs(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	archived, err := s.ListArchivedProjects(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range archived {
+		ids = append(ids, p.Project.ID)
 	}
 	return ids, nil
 }
@@ -300,10 +332,15 @@ func (s *Service) UpdateProject(ctx context.Context, actor *authz.Actor, ref str
 	return out, err
 }
 
+// DeleteProject deletes a project and everything in it (project administrators). An archived
+// project can be deleted too: archiving and then deleting is the usual way out.
 func (s *Service) DeleteProject(ctx context.Context, actor *authz.Actor, ref string) error {
-	p, _, err := s.ProjectFor(ctx, actor, ref, authz.ProjectAdmin)
+	p, access, err := s.ProjectFor(ctx, actor, ref, authz.ProjectBrowse)
 	if err != nil {
 		return err
+	}
+	if !access.HasWhenActive(authz.ProjectAdmin) {
+		return apperr.Forbidden("you need the %s permission in %s", authz.ProjectAdmin, p.Key)
 	}
 	return s.tx(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
 		// A programme's initiatives go with it; the team epics under them stay, without them.
@@ -320,6 +357,69 @@ func (s *Service) DeleteProject(ctx context.Context, actor *authz.Actor, ref str
 		Audit(ctx, q, actor, "project.delete", "project", p.ID.String(), nil, map[string]any{"key": p.Key, "name": p.Name})
 		return nil
 	})
+}
+
+// ArchiveProject makes a project read-only and hides it from lists, pickers and search
+// (project administrators). Archiving an archived project changes nothing.
+func (s *Service) ArchiveProject(ctx context.Context, actor *authz.Actor, ref string) (dbq.Project, authz.Access, error) {
+	p, access, err := s.ProjectFor(ctx, actor, ref, authz.ProjectBrowse)
+	if err != nil {
+		return p, access, err
+	}
+	if !access.HasWhenActive(authz.ProjectAdmin) {
+		return p, access, apperr.Forbidden("you need the %s permission in %s", authz.ProjectAdmin, p.Key)
+	}
+	if p.ArchivedAt != nil {
+		return p, access, nil
+	}
+	out := p
+	err = s.tx(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
+		var err error
+		out, err = q.ArchiveProject(ctx, dbq.ArchiveProjectParams{ID: p.ID, ArchivedBy: actor.UserID()})
+		if db.IsNoRows(err) { // archived meanwhile
+			out, err = q.GetProject(ctx, p.ID)
+			return err
+		} else if err != nil {
+			return err
+		}
+		Audit(ctx, q, actor, "project.archive", "project", p.ID.String(), &p.ID, map[string]any{"key": p.Key, "name": p.Name})
+		return s.emit(ctx, tx, actor, out, nil, "project.updated", map[string]any{"archived": true})
+	})
+	if err != nil {
+		return p, access, err
+	}
+	access, err = s.Authz.Access(ctx, actor, out)
+	return out, access, err
+}
+
+// RestoreProject makes an archived project active again (its project administrators). Scheduled
+// rules and SLA breach notifications it missed are not replayed (see automation.RunScheduled and
+// servicedesk.CheckBreaches). Restoring an active project changes nothing.
+func (s *Service) RestoreProject(ctx context.Context, actor *authz.Actor, ref string) (dbq.Project, authz.Access, error) {
+	p, access, err := s.ProjectFor(ctx, actor, ref, authz.ProjectBrowse)
+	if err != nil {
+		return p, access, err
+	}
+	if !access.HasWhenActive(authz.ProjectAdmin) {
+		return p, access, apperr.Forbidden("you need the %s permission in %s", authz.ProjectAdmin, p.Key)
+	}
+	if p.ArchivedAt == nil {
+		return p, access, nil
+	}
+	out := p
+	err = s.tx(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
+		var err error
+		if out, err = q.RestoreProject(ctx, p.ID); err != nil {
+			return err
+		}
+		Audit(ctx, q, actor, "project.restore", "project", p.ID.String(), &p.ID, map[string]any{"key": p.Key, "name": p.Name})
+		return s.emit(ctx, tx, actor, out, nil, "project.updated", map[string]any{"archived": false})
+	})
+	if err != nil {
+		return p, access, err
+	}
+	access, err = s.Authz.Access(ctx, actor, out)
+	return out, access, err
 }
 
 // ---------------------------------------------------------------------------

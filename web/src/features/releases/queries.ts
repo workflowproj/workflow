@@ -45,7 +45,8 @@ export const releaseIssuesQuery = (projectKey: string, name: string) => {
   const jql = releaseJql(projectKey, name);
   return queryOptions({
     queryKey: ["search", jql, "release"],
-    queryFn: () => unwrap(api.GET("/search", { params: { query: { jql, limit: 200 } } })),
+    // The JQL names the project, so an archived project's release still lists its issues.
+    queryFn: () => unwrap(api.GET("/search", { params: { query: { jql, limit: 200, includeArchived: true } } })),
   });
 };
 

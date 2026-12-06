@@ -155,7 +155,7 @@ func (s *Service) commentForEdit(ctx context.Context, actor *authz.Actor, id uui
 	if err != nil {
 		return c, dbq.Issue{}, dbq.Project{}, apperr.NotFound("comment")
 	}
-	i, p, access, err := s.IssueFor(ctx, actor, c.IssueID.String(), authz.ProjectBrowse)
+	i, p, access, err := s.IssueFor(ctx, actor, c.IssueID.String(), authz.ProjectWrite)
 	if err != nil {
 		return c, i, p, err
 	}
@@ -234,16 +234,19 @@ func (s *Service) CreateLink(ctx context.Context, actor *authz.Actor, ref, linkT
 	if _, ok := linkLabels[linkType]; !ok {
 		return dbq.IssueLink{}, dbq.Issue{}, apperr.Invalid("type", "unknown link type %q", linkType)
 	}
-	src, p, access, err := s.IssueFor(ctx, actor, ref, authz.ProjectBrowse)
+	src, p, access, err := s.IssueFor(ctx, actor, ref, authz.ProjectWrite)
 	if err != nil {
 		return dbq.IssueLink{}, src, err
 	}
 	if !canEdit(access, actor, src) {
 		return dbq.IssueLink{}, src, apperr.Forbidden("you cannot edit %s", issueKey(p, src))
 	}
-	target, tp, _, err := s.IssueFor(ctx, actor, targetRef, authz.ProjectBrowse)
-	if err != nil {
+	target, tp, _, err := s.IssueFor(ctx, actor, targetRef, authz.ProjectWrite)
+	if apperr.IsNotFound(err) {
 		return dbq.IssueLink{}, src, apperr.Invalid("targetKey", "issue %s not found", targetRef)
+	}
+	if err != nil {
+		return dbq.IssueLink{}, src, err // the target's project is archived
 	}
 	if target.ID == src.ID {
 		return dbq.IssueLink{}, src, apperr.Invalid("targetKey", "an issue cannot link to itself")
@@ -286,16 +289,17 @@ func (s *Service) DeleteLink(ctx context.Context, actor *authz.Actor, id uuid.UU
 	// edit either end may remove it. The removal is recorded on the source, as it was added there.
 	seen := false
 	allowed := false
+	// Neither end may be in an archived project: removing the link changes both issues.
 	for _, end := range []uuid.UUID{l.SourceID, l.TargetID} {
-		i, _, access, err := s.IssueFor(ctx, actor, end.String(), authz.ProjectBrowse)
+		i, ep, access, err := s.IssueFor(ctx, actor, end.String(), authz.ProjectBrowse)
 		if err != nil {
 			continue
 		}
-		seen = true
-		if canEdit(access, actor, i) {
-			allowed = true
-			break
+		if access.Archived() {
+			return ArchivedError(ep)
 		}
+		seen = true
+		allowed = allowed || canEdit(access, actor, i)
 	}
 	switch {
 	case !seen:
@@ -337,7 +341,7 @@ func (s *Service) Watchers(ctx context.Context, actor *authz.Actor, ref string) 
 }
 
 func (s *Service) AddWatcher(ctx context.Context, actor *authz.Actor, ref string, userID *uuid.UUID) error {
-	i, p, access, err := s.IssueFor(ctx, actor, ref, authz.ProjectBrowse)
+	i, p, access, err := s.IssueFor(ctx, actor, ref, authz.ProjectWrite)
 	if err != nil {
 		return err
 	}
@@ -358,7 +362,7 @@ func (s *Service) AddWatcher(ctx context.Context, actor *authz.Actor, ref string
 }
 
 func (s *Service) RemoveWatcher(ctx context.Context, actor *authz.Actor, ref string, userID uuid.UUID) error {
-	i, _, access, err := s.IssueFor(ctx, actor, ref, authz.ProjectBrowse)
+	i, _, access, err := s.IssueFor(ctx, actor, ref, authz.ProjectWrite)
 	if err != nil {
 		return err
 	}
@@ -447,9 +451,12 @@ func (s *Service) DeleteAttachment(ctx context.Context, actor *authz.Actor, id u
 	if err != nil {
 		return apperr.NotFound("attachment")
 	}
-	i, p, access, err := s.IssueFor(ctx, actor, a.IssueID.String(), authz.ProjectBrowse)
-	if err != nil {
+	i, p, access, err := s.IssueFor(ctx, actor, a.IssueID.String(), authz.ProjectWrite)
+	if apperr.IsNotFound(err) {
 		return apperr.NotFound("attachment")
+	}
+	if err != nil {
+		return err // its project is archived
 	}
 	own := a.UploaderID != nil && actor.UserID() != nil && *a.UploaderID == *actor.UserID()
 	if !own && !access.Has(authz.CommentModerate) {
