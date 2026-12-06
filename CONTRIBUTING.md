@@ -81,7 +81,7 @@ tables first, backfill, and drop what the old version used only in a later relea
 
 | Command | What it runs |
 | --- | --- |
-| `make test-unit` | Go packages that need no database: the workflow engine and CEL, the query language, ranking, passwords and tokens, rate limiting, the outbound request guard |
+| `make test-unit` | Every Go package except `internal/integration`. None of them needs a database: they cover the workflow engine and CEL, the query language, ranking, passwords and tokens, rate limiting, the outbound request guard, email rendering and the importer's converters, among others |
 | `make test-integration` | The whole server against PostgreSQL, one fresh database per test cloned from a migrated template. Set `TEST_DATABASE_URL` (for example `postgres://wfm:wfm@localhost:5432/wfm?sslmode=disable` after `make db-up`), or let it start PostgreSQL with Testcontainers |
 | `make lint` | `go vet` and the UI typecheck |
 | `cd web && npm test` | Vitest unit tests for the UI |
