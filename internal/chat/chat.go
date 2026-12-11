@@ -127,6 +127,28 @@ func Format(e Event) Message {
 	return m
 }
 
+// IssueCard is an issue at a glance: a link, its summary and where it stands. Slash commands and
+// link previews show it.
+func IssueCard(key, issueURL, summary, status, category, assignee, typ, priority, project string) Message {
+	return Message{
+		Text:    fmt.Sprintf("%s %s", link(issueURL, key), escapeMarkup(summary)),
+		Fields:  nonEmpty([2]string{"Status", status}, [2]string{"Assignee", or(assignee, "Unassigned")}, [2]string{"Type", typ}, [2]string{"Priority", title(priority)}),
+		Color:   categoryColors[category],
+		Context: project,
+	}
+}
+
+// Link and Bold write the inline markup of Message.Text.
+func Link(u, text string) string { return link(u, text) }
+
+func Bold(s string) string { return bold(s) }
+
+// Blocks are a Message's Slack blocks alone, for a link preview.
+func Blocks(m Message) []any {
+	blocks, _ := slackPayload(m)["blocks"].([]any)
+	return blocks
+}
+
 // Payload renders a Message for a provider's incoming webhook.
 func Payload(provider string, m Message) map[string]any {
 	if provider == Mattermost {

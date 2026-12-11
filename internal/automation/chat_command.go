@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -17,7 +16,9 @@ import (
 	"github.com/workflowproj/workflow/internal/authz"
 	"github.com/workflowproj/workflow/internal/chat"
 	"github.com/workflowproj/workflow/internal/db/dbq"
+	"github.com/workflowproj/workflow/internal/jobs"
 	"github.com/workflowproj/workflow/internal/secure"
+	"github.com/workflowproj/workflow/internal/slackapi"
 )
 
 // HandleChatCommand answers the /wfm slash command from Slack (POST /hooks/chat/slack) and
@@ -42,7 +43,7 @@ func (s *Service) HandleChatCommand(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		if !verifySlack(r, body, s.Cfg.SlackSigningSecret, time.Now()) {
+		if !slackapi.Verify(r, body, s.Cfg.SlackSigningSecret, time.Now()) {
 			http.Error(w, "invalid signature", http.StatusUnauthorized)
 			return
 		}
@@ -64,22 +65,25 @@ func (s *Service) HandleChatCommand(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid token", http.StatusUnauthorized)
 		return
 	}
-	m := s.chatCommand(r, strings.TrimSpace(form.Get("text")), form.Get("command"))
+	text := strings.TrimSpace(form.Get("text"))
+	if first, rest, _ := strings.Cut(text, " "); strings.EqualFold(first, "create") {
+		if provider == chat.Slack && s.Cfg.SlackApp() {
+			// The form is opened by a worker (this endpoint makes no outbound calls); an empty
+			// answer shows nothing in the channel.
+			if s.openCreateForm(r.Context(), form, strings.TrimSpace(rest)) {
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+			text = "create-failed"
+		} else {
+			text = "create-unavailable"
+		}
+	}
+	m := s.chatCommand(r, text, form.Get("command"))
 	out := chat.Payload(provider, m)
 	out["response_type"] = "ephemeral"
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
-}
-
-// verifySlack checks Slack's v0 request signature and rejects replays older than five minutes.
-func verifySlack(r *http.Request, body []byte, secret string, now time.Time) bool {
-	ts := r.Header.Get("X-Slack-Request-Timestamp")
-	sec, err := strconv.ParseInt(ts, 10, 64)
-	if err != nil || now.Sub(time.Unix(sec, 0)).Abs() > 5*time.Minute {
-		return false
-	}
-	want := "v0=" + secure.HMACSHA256Hex(secret, []byte("v0:"+ts+":"+string(body)))
-	return secure.Equal(r.Header.Get("X-Slack-Signature"), want)
 }
 
 func (s *Service) chatCommand(r *http.Request, text, command string) chat.Message {
@@ -88,10 +92,18 @@ func (s *Service) chatCommand(r *http.Request, text, command string) chat.Messag
 	}
 	ctx := r.Context()
 	help := chat.Message{Text: fmt.Sprintf("**%s KEY-123** shows an issue · **%s search** *query* lists matches (up to five), e.g. `%s search assignee = \"ada@example.com\" AND statusCategory != Done`", command, command, command)}
-	if text == "" || strings.EqualFold(text, "help") {
-		return help
+	if s.Cfg.SlackApp() {
+		help.Text += fmt.Sprintf(" · **%s create** opens a form to create an issue (**%s create PLAT** in project PLAT)", command, command)
 	}
-	projects, err := s.commandProjects(ctx)
+	switch {
+	case text == "" || strings.EqualFold(text, "help"):
+		return help
+	case text == "create-unavailable":
+		return chat.Message{Text: "Creating issues from chat needs the Slack app, which is not set up on this server. " + help.Text}
+	case text == "create-failed":
+		return chat.Message{Text: "Something went wrong; try again later."}
+	}
+	projects, err := s.CommandProjects(ctx)
 	if err != nil {
 		return chat.Message{Text: "Something went wrong; try again later."}
 	}
@@ -110,16 +122,11 @@ func (s *Service) chatCommand(r *http.Request, text, command string) chat.Messag
 	if err != nil {
 		return chat.Message{Text: "Something went wrong; try again later."}
 	}
-	assignee := "Unassigned"
+	assignee := ""
 	if view.Assignee != nil {
 		assignee = view.Assignee.DisplayName
 	}
-	return chat.Message{
-		Text:    fmt.Sprintf("[%s](%s) %s", view.Key, s.issueURL(view.Key), strings.NewReplacer("[", "(", "]", ")").Replace(view.Summary)),
-		Fields:  [][2]string{{"Status", view.Status.Name}, {"Assignee", assignee}, {"Type", view.Type.Name}, {"Priority", strings.ToUpper(string(view.Priority)[:1]) + string(view.Priority)[1:]}},
-		Color:   map[string]string{"todo": "#8b93a1", "in_progress": "#2563eb", "done": "#16a34a"}[string(view.Status.Category)],
-		Context: p.Name,
-	}
+	return chat.IssueCard(view.Key, s.issueURL(view.Key), view.Summary, view.Status.Name, string(view.Status.Category), assignee, view.Type.Name, string(view.Priority), p.Name)
 }
 
 func issueProjectID(i dbq.Issue, err error) uuid.UUID {
@@ -155,8 +162,25 @@ func (s *Service) commandSearch(r *http.Request, projects map[uuid.UUID]dbq.Proj
 	return chat.Message{Text: strings.Join(lines, "\n")}
 }
 
-// commandProjects are the projects slash commands may read.
-func (s *Service) commandProjects(ctx context.Context) (map[uuid.UUID]dbq.Project, error) {
+// openCreateForm queues the Create issue form for the person who ran /wfm create.
+func (s *Service) openCreateForm(ctx context.Context, form url.Values, project string) bool {
+	if form.Get("trigger_id") == "" || form.Get("team_id") == "" || form.Get("user_id") == "" {
+		return false
+	}
+	project, _, _ = strings.Cut(project, " ")
+	_, err := s.Jobs.Insert(ctx, jobs.SlackOpenForm{
+		TeamID: form.Get("team_id"), SlackUserID: form.Get("user_id"), TriggerID: form.Get("trigger_id"),
+		ResponseURL: form.Get("response_url"), ProjectKey: strings.ToUpper(project),
+	}, nil)
+	if err != nil {
+		s.Log.Warn("queue slack create form", "error", err)
+	}
+	return err == nil
+}
+
+// CommandProjects are the projects chat may show to a whole channel: slash commands and link
+// previews read these only.
+func (s *Service) CommandProjects(ctx context.Context) (map[uuid.UUID]dbq.Project, error) {
 	all, err := s.Q.ListProjects(ctx)
 	if err != nil {
 		return nil, err

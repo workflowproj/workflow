@@ -1,6 +1,6 @@
 -- name: CreateChatChannel :one
-INSERT INTO chat_channels (project_id, provider, name, webhook_url_enc, url_hint, events, jql, active, created_by)
-VALUES (@project_id, @provider, @name, @webhook_url_enc, @url_hint, @events, @jql, @active, @created_by)
+INSERT INTO chat_channels (project_id, provider, name, webhook_url_enc, url_hint, events, jql, active, created_by, slack_workspace_id, slack_channel_id)
+VALUES (@project_id, @provider, @name, @webhook_url_enc, @url_hint, @events, @jql, @active, @created_by, @slack_workspace_id, @slack_channel_id)
 RETURNING *;
 
 -- name: GetChatChannel :one
@@ -11,7 +11,7 @@ SELECT * FROM chat_channels WHERE project_id = $1 ORDER BY name, created_at;
 
 -- name: UpdateChatChannel :one
 UPDATE chat_channels SET name = @name, webhook_url_enc = @webhook_url_enc, url_hint = @url_hint, events = @events,
-    jql = @jql, active = @active, updated_at = now()
+    jql = @jql, active = @active, slack_channel_id = @slack_channel_id, updated_at = now()
 WHERE id = @id
 RETURNING *;
 

@@ -512,6 +512,60 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/EmailNotificationSettings' }
         default: { $ref: '#/components/responses/Problem' }
+  /me/slack-notifications:
+    get:
+      operationId: getMySlackNotifications
+      tags: [me]
+      summary: Which notifications you also get as direct messages in Slack
+      responses:
+        "200":
+          description: Settings (the defaults until you change something)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SlackNotificationSettings' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updateMySlackNotifications
+      tags: [me]
+      summary: Change which notifications you get in Slack
+      description: Only the kinds sent change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SlackNotificationSettingsPatch' }
+      responses:
+        "200":
+          description: The saved settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SlackNotificationSettings' }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/slack:
+    get:
+      operationId: adminGetSlackStatus
+      tags: [admin]
+      summary: The Slack app and the workspaces it is installed in
+      responses:
+        "200":
+          description: Whether the Slack app is configured, what to enter in Slack, and the workspaces (bot tokens are never returned)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SlackStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/slack/workspaces/{workspaceId}:
+    delete:
+      operationId: adminDisconnectSlackWorkspace
+      tags: [admin]
+      summary: Disconnect a Slack workspace
+      description: |
+        Forgets the workspace's bot token. Channels that post through the app stay and fail until
+        the workspace is connected again. Remove the app itself in Slack.
+      parameters:
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Disconnected }
+        default: { $ref: '#/components/responses/Problem' }
   /admin/email:
     get:
       operationId: adminGetEmailStatus
@@ -3297,6 +3351,24 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ChatChannel' }
+        default: { $ref: '#/components/responses/Problem' }
+  /projects/{projectKey}/chat-channels/slack-channels:
+    get:
+      operationId: listSlackChannels
+      tags: [webhooks]
+      summary: Slack channels the Slack app can post to
+      description: |
+        The connected workspaces, and their channels whose name contains the query: public channels
+        and the private ones the app was invited to. At most 50 channels are returned.
+      parameters:
+        - { $ref: '#/components/parameters/ProjectKey' }
+        - { name: query, in: query, schema: { type: string, maxLength: 80 } }
+      responses:
+        "200":
+          description: Workspaces and matching channels
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SlackChannelChoices' }
         default: { $ref: '#/components/responses/Problem' }
   /chat-channels/{channelId}:
     patch:
@@ -6478,28 +6550,115 @@ components:
           properties:
             secret: { type: string }
     ChatProvider: { type: string, enum: [slack, mattermost] }
+    ChatDeliveryMethod:
+      type: string
+      enum: [webhook, slack_app]
+      description: How messages reach the channel, through its incoming webhook or posted by the Slack app's bot
+    SlackChannelChoice:
+      type: object
+      required: [workspaceId, workspace, id, name, private]
+      properties:
+        workspaceId: { type: string, format: uuid }
+        workspace: { type: string }
+        id: { type: string }
+        name: { type: string, description: 'Without the leading #' }
+        private: { type: boolean }
+    SlackChannelChoices:
+      type: object
+      required: [workspaces, channels]
+      properties:
+        workspaces:
+          type: array
+          description: Connected workspaces; empty when the Slack app is not installed anywhere
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+        channels: { type: array, items: { $ref: '#/components/schemas/SlackChannelChoice' } }
+        error: { type: string, description: Why channels could not be listed, when Slack refused or did not answer }
+    SlackWorkspace:
+      type: object
+      required: [id, teamId, name, domain, connected, installedAt, channelCount]
+      properties:
+        id: { type: string, format: uuid }
+        teamId: { type: string, description: Slack's ID of the workspace }
+        name: { type: string }
+        domain: { type: string, description: 'The workspace''s address without .slack.com, when known' }
+        connected: { type: boolean, description: False after the app was removed in Slack or the workspace was disconnected here }
+        installedAt: { type: string, format: date-time }
+        installedBy: { type: string, description: Display name of the administrator who added it }
+        channelCount: { type: integer, description: Project channels that post through this workspace }
+    SlackStatus:
+      type: object
+      required: [configured, installUrl, redirectUrl, commandUrl, eventsUrl, interactivityUrl, manifest, workspaces]
+      properties:
+        configured: { type: boolean, description: 'True when WFM_SLACK_CLIENT_ID, WFM_SLACK_CLIENT_SECRET and WFM_SLACK_SIGNING_SECRET are set' }
+        installUrl: { type: string, description: Where an administrator's browser starts Add to Slack }
+        redirectUrl: { type: string }
+        commandUrl: { type: string }
+        eventsUrl: { type: string }
+        interactivityUrl: { type: string }
+        manifest: { type: string, description: 'The app to create at api.slack.com (YAML), with this server''s addresses filled in' }
+        workspaces: { type: array, items: { $ref: '#/components/schemas/SlackWorkspace' } }
+    SlackNotificationPreference:
+      type: object
+      required: [kind, label, description, enabled, default]
+      properties:
+        kind: { type: string }
+        label: { type: string }
+        description: { type: string }
+        enabled: { type: boolean }
+        default: { type: boolean }
+    SlackNotificationSettings:
+      type: object
+      required: [available, preferences]
+      properties:
+        available: { type: boolean, description: False when no Slack workspace is connected, so nothing is sent }
+        preferences: { type: array, items: { $ref: '#/components/schemas/SlackNotificationPreference' } }
+    SlackNotificationSettingsPatch:
+      type: object
+      required: [preferences]
+      properties:
+        preferences:
+          type: array
+          items:
+            type: object
+            required: [kind, enabled]
+            properties:
+              kind: { type: string }
+              enabled: { type: boolean }
     ChatEvent:
       type: string
       enum: ['*', issue.created, issue.transitioned, issue.assigned, comment.created, sprint.started, sprint.completed, release.released, pr.opened, pr.merged, pipeline.failed]
     ChatChannel:
       type: object
-      required: [id, provider, name, events, jql, active, urlHint, createdAt]
+      required: [id, provider, delivery, name, events, jql, active, urlHint, connected, createdAt]
       properties:
         id: { type: string, format: uuid }
         provider: { $ref: '#/components/schemas/ChatProvider' }
+        delivery: { $ref: '#/components/schemas/ChatDeliveryMethod' }
+        slackWorkspaceId: { type: string, format: uuid, description: The workspace of a channel the Slack app posts to }
+        slackWorkspace: { type: string, description: That workspace's name }
+        slackChannelId: { type: string, description: 'Slack''s ID of the channel the app posts to, e.g. C0123ABCD' }
+        connected: { type: boolean, description: False when the channel's Slack workspace is disconnected (always true for webhooks) }
         name: { type: string, description: 'Label for people, e.g. #team-payments' }
         events: { type: array, items: { $ref: '#/components/schemas/ChatEvent' } }
         jql: { type: string, description: Only issues matching this query notify (issue events) }
         active: { type: boolean }
-        urlHint: { type: string, description: 'Host and last characters of the webhook URL (the URL itself is never returned)' }
+        urlHint: { type: string, description: 'Host and last characters of the webhook URL (the URL itself is never returned); empty for the Slack app' }
         createdAt: { type: string, format: date-time }
     ChatChannelInput:
       type: object
-      required: [provider, name, webhookUrl, events]
+      required: [provider, name, events]
+      description: Give either webhookUrl, or slackWorkspaceId and slackChannelId to post through the Slack app.
       properties:
         provider: { $ref: '#/components/schemas/ChatProvider' }
         name: { type: string, minLength: 1, maxLength: 100 }
         webhookUrl: { type: string, description: The channel's incoming webhook URL }
+        slackWorkspaceId: { type: string, format: uuid, description: A connected Slack workspace (see listSlackChannels) }
+        slackChannelId: { type: string, description: The channel in that workspace }
         events: { type: array, minItems: 1, items: { $ref: '#/components/schemas/ChatEvent' } }
         jql: { type: string }
         active: { type: boolean, default: true }
@@ -6508,6 +6667,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
         webhookUrl: { type: string, description: Omit to keep the current URL }
+        slackChannelId: { type: string, description: Another channel of the same workspace (Slack app channels) }
         events: { type: array, minItems: 1, items: { $ref: '#/components/schemas/ChatEvent' } }
         jql: { type: string }
         active: { type: boolean }

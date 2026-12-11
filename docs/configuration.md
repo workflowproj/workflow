@@ -167,11 +167,13 @@ Or a mailbox the workers read over IMAP, instead of or as well as the webhook:
 
 ## Slack and Mattermost
 
-See [chat.md](chat.md). Channel notifications need no configuration; these enable the `/wfm` command.
+See [chat.md](chat.md). Channel notifications through webhooks need no configuration; these enable
+the `/wfm` command and the Slack app.
 
 | Variable | Default | |
 |---|---|---|
 | `WFM_SLACK_SIGNING_SECRET` | — | Slack app signing secret; enables `/hooks/chat/slack` |
+| `WFM_SLACK_CLIENT_ID`, `WFM_SLACK_CLIENT_SECRET` | — | the Slack app's client ID and secret; with the signing secret they enable [the Slack app](chat.md#the-slack-app) (Administration → Slack). Set both or neither. Keep the secret in the Secret |
 | `WFM_MATTERMOST_COMMAND_TOKENS` | — | slash command token(s); enables `/hooks/chat/mattermost` |
 | `WFM_CHAT_COMMAND_PROJECTS` | every open project | project keys the command may read |
 

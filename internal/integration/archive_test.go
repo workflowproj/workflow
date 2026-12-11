@@ -34,10 +34,10 @@ var archiveExempt = map[string]string{
 	"localLinkInfo": "auth", "localRedeemLink": "auth", "localCheckPassword": "auth", "logout": "auth",
 	"createMyToken": "me", "revokeMyToken": "me", "changeMyPassword": "me", "setupMyTotp": "me",
 	"confirmMyTotp": "me", "disableMyTotp": "me", "regenerateMyRecoveryCodes": "me",
-	"markNotificationsRead": "me", "updateMyEmailNotifications": "me", "decideOAuthConsent": "me",
+	"markNotificationsRead": "me", "updateMyEmailNotifications": "me", "updateMySlackNotifications": "me", "decideOAuthConsent": "me",
 	"revokeMyConnectedApp": "me",
 	// Organisation administration.
-	"adminSendTestEmail": "admin", "adminCreateUser": "admin", "adminUpdateUser": "admin",
+	"adminSendTestEmail": "admin", "adminDisconnectSlackWorkspace": "admin", "adminCreateUser": "admin", "adminUpdateUser": "admin",
 	"adminInviteUser": "admin", "adminRevokeInvitation": "admin", "adminSetTemporaryPassword": "admin",
 	"adminSendPasswordReset": "admin", "adminUnlockUser": "admin", "adminResetTotp": "admin",
 	"adminRemovePassword": "admin", "adminCreateUserToken": "admin", "adminRevokeToken": "admin",

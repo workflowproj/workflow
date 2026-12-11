@@ -98,6 +98,10 @@ secrets:
     # Enable the /wfm slash command (see docs/chat.md):
     # WFM_SLACK_SIGNING_SECRET: "from the Slack app's Basic Information page"
     # WFM_MATTERMOST_COMMAND_TOKENS: "token of the Mattermost slash command"
+    # The Slack app (channels by name, issues from Slack, link previews, direct messages); also
+    # needs the signing secret above:
+    # WFM_SLACK_CLIENT_ID: "from the Slack app's Basic Information page"
+    # WFM_SLACK_CLIENT_SECRET: "from the Slack app's Basic Information page"
     # Email to the service desks (see docs/deployment.md#incoming-email):
     # WFM_INBOUND_EMAIL_TOKEN: "the token the mail service sends to /hooks/email/inbound"
     # WFM_INBOUND_IMAP_PASSWORD: "the mailbox's password or app password"

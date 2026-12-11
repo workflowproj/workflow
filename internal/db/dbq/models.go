@@ -149,18 +149,20 @@ type BulkOperation struct {
 }
 
 type ChatChannel struct {
-	ID            uuid.UUID
-	ProjectID     uuid.UUID
-	Provider      string
-	Name          string
-	WebhookUrlEnc string
-	UrlHint       string
-	Events        []string
-	Jql           string
-	Active        bool
-	CreatedBy     *uuid.UUID
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	ID               uuid.UUID
+	ProjectID        uuid.UUID
+	Provider         string
+	Name             string
+	WebhookUrlEnc    string
+	UrlHint          string
+	Events           []string
+	Jql              string
+	Active           bool
+	CreatedBy        *uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	SlackWorkspaceID *uuid.UUID
+	SlackChannelID   string
 }
 
 type ChatDelivery struct {
@@ -805,6 +807,34 @@ type SlaMetric struct {
 	Metric         string
 	Name           string
 	PauseStatusIds []uuid.UUID
+}
+
+type SlackNotificationSetting struct {
+	UserID    uuid.UUID
+	Kinds     json.RawMessage
+	UpdatedAt time.Time
+}
+
+type SlackUser struct {
+	ID          int64
+	WorkspaceID uuid.UUID
+	SlackUserID string
+	UserID      *uuid.UUID
+	CheckedAt   time.Time
+}
+
+type SlackWorkspace struct {
+	ID          uuid.UUID
+	TeamID      string
+	TeamName    string
+	TeamDomain  string
+	AppID       string
+	BotUserID   string
+	BotTokenEnc string
+	Scopes      string
+	InstalledBy *uuid.UUID
+	InstalledAt time.Time
+	RevokedAt   *time.Time
 }
 
 type Sprint struct {

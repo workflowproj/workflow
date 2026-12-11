@@ -72,7 +72,8 @@ feature gates and no licence keys.
   back-channel logout, directory sync from Google Workspace or Keycloak, SCIM 2.0, and local
   accounts with two-factor authentication.
 - **Notifications**: @mentions, in the app and by email, immediately or in a daily digest, plus
-  Slack and Mattermost channels.
+  Slack and Mattermost channels, and a Slack app for creating issues, link previews and direct
+  messages.
 - **API and AI assistants**: a REST API (OpenAPI 3.1), access tokens, and an MCP server so Claude
   and other assistants can work with issues as you.
 - **Import from Jira**: Cloud or Data Center projects with their history, re-runnable while teams
@@ -139,7 +140,7 @@ The reference pages live in [`docs/`](docs/) and are published at
 | [Automation and webhooks](docs/automation.md) | Rules, actions, outbound webhook signatures |
 | [GitHub and GitLab](docs/scm.md) | Connecting a GitHub App or GitLab, smart commits, write-back, tags and deployments |
 | [Notifications and email](docs/notifications.md) | Email preferences, immediate emails, daily digests, unsubscribe |
-| [Slack and Mattermost](docs/chat.md) | Channel notifications and the `/wfm` command |
+| [Slack and Mattermost](docs/chat.md) | Channel notifications, the `/wfm` command and the Slack app |
 | [AI assistants (MCP)](docs/mcp.md) | Connecting Claude and other assistants; the tools |
 | [API](docs/api.md) | REST API, authentication, errors, live events |
 | [Import from Jira](docs/import.md) | Moving projects across with their history; placeholders for people |

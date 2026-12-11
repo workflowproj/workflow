@@ -65,6 +65,19 @@ Emails only go to active people, never to service accounts, and only about issue
 the person can still browse: if someone loses access, or is deactivated, between a change and
 the email, the email is not sent.
 
+### Slack direct messages
+
+With [the Slack app](chat.md#the-slack-app) connected, **Profile → Slack notifications** lets
+everyone choose, per kind, whether a notification is also sent to them as a direct message in
+Slack. *Assigned to me*, *Mentions* and *SLA breaches* are on until changed; the others are off.
+Messages go out right away, one per notification, and link to the issue.
+
+People are found in Slack by their email address; someone who is not in the connected workspace
+simply gets no messages. The same rules as for email apply: nobody is messaged about their own
+changes or about projects they can no longer browse, and deactivated people, service accounts
+and service desk customers get nothing. Bulk changes made with notifications turned off send no
+messages either. API and MCP clients use `GET`/`PATCH /api/v1/me/slack-notifications`.
+
 ### Immediate emails
 
 An immediate email waits a short window (`WFM_EMAIL_BATCH_WINDOW`, 2 minutes) and then sends

@@ -25,6 +25,9 @@ const (
 	QueueSCM = "scm"
 	// QueueOutbound holds calls to third parties (outbound webhooks, write-back) that may be slow.
 	QueueOutbound = "outbound"
+	// QueueInteractive holds work a person is waiting on in Slack: a form must open within three
+	// seconds of their click, so nothing slow may queue ahead of it.
+	QueueInteractive = "interactive"
 )
 
 // DomainEvent fans a tracker change out to automation rules, outbound webhooks and notifications.
@@ -192,6 +195,79 @@ func (DeliverChat) Kind() string { return "chat_deliver" }
 
 func (DeliverChat) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: QueueOutbound, MaxAttempts: 6}
+}
+
+// SlackMessage points at the Slack message a form was opened from ("Create issue" on a message).
+type SlackMessage struct {
+	Channel string `json:"channel"`
+	TS      string `json:"ts"`
+	Text    string `json:"text,omitempty"`
+	Link    string `json:"link,omitempty"`
+}
+
+// SlackOpenForm opens the Create issue form for the person who ran /wfm create or chose the
+// shortcut. Slack accepts the trigger for three seconds only, so the job is never retried.
+type SlackOpenForm struct {
+	TeamID      string        `json:"teamId"`
+	SlackUserID string        `json:"slackUserId"`
+	TriggerID   string        `json:"triggerId"`
+	ResponseURL string        `json:"responseUrl,omitempty"`
+	ProjectKey  string        `json:"projectKey,omitempty"`
+	Message     *SlackMessage `json:"message,omitempty"`
+}
+
+func (SlackOpenForm) Kind() string { return "slack_open_form" }
+
+func (SlackOpenForm) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: QueueInteractive, MaxAttempts: 1, Priority: 1}
+}
+
+// SlackUnfurl previews the issue links someone posted in Slack.
+type SlackUnfurl struct {
+	TeamID    string   `json:"teamId"`
+	Channel   string   `json:"channel,omitempty"`
+	MessageTS string   `json:"messageTs,omitempty"`
+	UnfurlID  string   `json:"unfurlId,omitempty"`
+	Source    string   `json:"source,omitempty"`
+	URLs      []string `json:"urls"`
+}
+
+func (SlackUnfurl) Kind() string { return "slack_unfurl" }
+
+func (SlackUnfurl) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: QueueInteractive, MaxAttempts: 3}
+}
+
+// SlackCreated tells the person who created an issue from Slack that it exists: in the thread
+// of the message it came from when the bot can post there, otherwise in a direct message.
+type SlackCreated struct {
+	TeamID      string        `json:"teamId"`
+	SlackUserID string        `json:"slackUserId"`
+	IssueID     uuid.UUID     `json:"issueId"`
+	Message     *SlackMessage `json:"message,omitempty"`
+}
+
+func (SlackCreated) Kind() string { return "slack_created" }
+
+func (SlackCreated) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: QueueInteractive, MaxAttempts: 4}
+}
+
+// SlackNotify sends one in-app notification to its recipient as a direct message in Slack, if
+// they are in a connected workspace and want that kind there.
+type SlackNotify struct {
+	UserID  uuid.UUID  `json:"userId"`
+	IssueID uuid.UUID  `json:"issueId"`
+	ActorID *uuid.UUID `json:"actorId,omitempty"`
+	What    string     `json:"kind"` // the notification's kind ("assigned", "mentioned", ...)
+	Title   string     `json:"title"`
+	Body    string     `json:"body,omitempty"`
+}
+
+func (SlackNotify) Kind() string { return "slack_notify" }
+
+func (SlackNotify) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: QueueOutbound, MaxAttempts: 5}
 }
 
 // DirectorySync reads the configured directory (Google Workspace or Keycloak) and reconciles users and groups.

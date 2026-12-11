@@ -20,6 +20,8 @@ export default defineConfig({
       // Shown in the UI as the SCIM base URL and SCM webhook URLs.
       "/scim": { target: api },
       "/hooks": { target: api },
+      // Add to Slack: the browser goes to Slack and comes back here.
+      "/integrations": { target: api, changeOrigin: false },
       // MCP for AI assistants (streamable HTTP) and their OAuth sign-in; /oauth/consent is a UI page.
       "/mcp": { target: api, changeOrigin: false },
       "/.well-known": { target: api, changeOrigin: false },

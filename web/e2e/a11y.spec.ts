@@ -147,6 +147,7 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
     ["timesheet", "/timesheet"],
     ["admin users", "/admin/users"],
     ["admin email", "/admin/email"],
+    ["admin slack", "/admin/slack"],
     ["admin connected apps", "/admin/connected-apps"],
     ["admin import", "/admin/import"],
     ["queues", `/projects/${sd}/queues`],

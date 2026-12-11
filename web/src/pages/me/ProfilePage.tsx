@@ -8,6 +8,7 @@ import { ErrorBox } from "@/components/ErrorBox";
 import { UserAvatar } from "@/components/UserAvatar";
 import { SettingsSection } from "@/features/settings/common";
 import { EmailNotificationsSection } from "@/features/settings/email/EmailNotificationsSection";
+import { SlackNotificationsSection } from "@/features/settings/slack/SlackNotificationsSection";
 import { ConnectSnippets } from "@/features/settings/tokens/ConnectSnippets";
 import { CreateTokenDialog, TokenTable } from "@/features/settings/tokens/Tokens";
 import { ConnectedAppsSection } from "@/features/settings/connected-apps/ConnectedAppsSection";
@@ -73,6 +74,8 @@ export function ProfilePage() {
       <SignInSecurity />
 
       <EmailNotificationsSection />
+
+      <SlackNotificationsSection />
 
       <SettingsSection
         title="Personal access tokens"

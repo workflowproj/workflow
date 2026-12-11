@@ -101,6 +101,10 @@ func (a *App) handlers() []handler {
 		reg(time.Minute, func(ctx context.Context, j jobs.DeliverChat) error {
 			return a.Automation.DeliverChat(ctx, j.DeliveryID)
 		}),
+		reg(15*time.Second, a.Slack.OpenForm),
+		reg(time.Minute, a.Slack.Unfurl),
+		reg(time.Minute, a.Slack.Created),
+		reg(time.Minute, a.Slack.Notify),
 		reg(30*time.Minute, func(ctx context.Context, j jobs.DirectorySync) error {
 			if a.Directory == nil {
 				return nil
