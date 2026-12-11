@@ -14,7 +14,7 @@ import (
 )
 
 const chatChannelsForEvent = `-- name: ChatChannelsForEvent :many
-SELECT id, project_id, provider, name, webhook_url_enc, url_hint, events, jql, active, created_by, created_at, updated_at FROM chat_channels
+SELECT id, project_id, provider, name, webhook_url_enc, url_hint, events, jql, active, created_by, created_at, updated_at, slack_workspace_id, slack_channel_id FROM chat_channels
 WHERE project_id = $1 AND active AND ($2::text = ANY(events) OR '*' = ANY(events))
 `
 
@@ -45,6 +45,8 @@ func (q *Queries) ChatChannelsForEvent(ctx context.Context, arg ChatChannelsForE
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.SlackWorkspaceID,
+			&i.SlackChannelID,
 		); err != nil {
 			return nil, err
 		}
@@ -57,21 +59,23 @@ func (q *Queries) ChatChannelsForEvent(ctx context.Context, arg ChatChannelsForE
 }
 
 const createChatChannel = `-- name: CreateChatChannel :one
-INSERT INTO chat_channels (project_id, provider, name, webhook_url_enc, url_hint, events, jql, active, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, project_id, provider, name, webhook_url_enc, url_hint, events, jql, active, created_by, created_at, updated_at
+INSERT INTO chat_channels (project_id, provider, name, webhook_url_enc, url_hint, events, jql, active, created_by, slack_workspace_id, slack_channel_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING id, project_id, provider, name, webhook_url_enc, url_hint, events, jql, active, created_by, created_at, updated_at, slack_workspace_id, slack_channel_id
 `
 
 type CreateChatChannelParams struct {
-	ProjectID     uuid.UUID
-	Provider      string
-	Name          string
-	WebhookUrlEnc string
-	UrlHint       string
-	Events        []string
-	Jql           string
-	Active        bool
-	CreatedBy     *uuid.UUID
+	ProjectID        uuid.UUID
+	Provider         string
+	Name             string
+	WebhookUrlEnc    string
+	UrlHint          string
+	Events           []string
+	Jql              string
+	Active           bool
+	CreatedBy        *uuid.UUID
+	SlackWorkspaceID *uuid.UUID
+	SlackChannelID   string
 }
 
 func (q *Queries) CreateChatChannel(ctx context.Context, arg CreateChatChannelParams) (ChatChannel, error) {
@@ -85,6 +89,8 @@ func (q *Queries) CreateChatChannel(ctx context.Context, arg CreateChatChannelPa
 		arg.Jql,
 		arg.Active,
 		arg.CreatedBy,
+		arg.SlackWorkspaceID,
+		arg.SlackChannelID,
 	)
 	var i ChatChannel
 	err := row.Scan(
@@ -100,6 +106,8 @@ func (q *Queries) CreateChatChannel(ctx context.Context, arg CreateChatChannelPa
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SlackWorkspaceID,
+		&i.SlackChannelID,
 	)
 	return i, err
 }
@@ -174,7 +182,7 @@ func (q *Queries) FinishChatDelivery(ctx context.Context, arg FinishChatDelivery
 }
 
 const getChatChannel = `-- name: GetChatChannel :one
-SELECT id, project_id, provider, name, webhook_url_enc, url_hint, events, jql, active, created_by, created_at, updated_at FROM chat_channels WHERE id = $1
+SELECT id, project_id, provider, name, webhook_url_enc, url_hint, events, jql, active, created_by, created_at, updated_at, slack_workspace_id, slack_channel_id FROM chat_channels WHERE id = $1
 `
 
 func (q *Queries) GetChatChannel(ctx context.Context, id uuid.UUID) (ChatChannel, error) {
@@ -193,6 +201,8 @@ func (q *Queries) GetChatChannel(ctx context.Context, id uuid.UUID) (ChatChannel
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SlackWorkspaceID,
+		&i.SlackChannelID,
 	)
 	return i, err
 }
@@ -221,7 +231,7 @@ func (q *Queries) GetChatDelivery(ctx context.Context, id uuid.UUID) (ChatDelive
 }
 
 const listChatChannels = `-- name: ListChatChannels :many
-SELECT id, project_id, provider, name, webhook_url_enc, url_hint, events, jql, active, created_by, created_at, updated_at FROM chat_channels WHERE project_id = $1 ORDER BY name, created_at
+SELECT id, project_id, provider, name, webhook_url_enc, url_hint, events, jql, active, created_by, created_at, updated_at, slack_workspace_id, slack_channel_id FROM chat_channels WHERE project_id = $1 ORDER BY name, created_at
 `
 
 func (q *Queries) ListChatChannels(ctx context.Context, projectID uuid.UUID) ([]ChatChannel, error) {
@@ -246,6 +256,8 @@ func (q *Queries) ListChatChannels(ctx context.Context, projectID uuid.UUID) ([]
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.SlackWorkspaceID,
+			&i.SlackChannelID,
 		); err != nil {
 			return nil, err
 		}
@@ -312,19 +324,20 @@ func (q *Queries) PruneChatDeliveries(ctx context.Context, before time.Time) (in
 
 const updateChatChannel = `-- name: UpdateChatChannel :one
 UPDATE chat_channels SET name = $1, webhook_url_enc = $2, url_hint = $3, events = $4,
-    jql = $5, active = $6, updated_at = now()
-WHERE id = $7
-RETURNING id, project_id, provider, name, webhook_url_enc, url_hint, events, jql, active, created_by, created_at, updated_at
+    jql = $5, active = $6, slack_channel_id = $7, updated_at = now()
+WHERE id = $8
+RETURNING id, project_id, provider, name, webhook_url_enc, url_hint, events, jql, active, created_by, created_at, updated_at, slack_workspace_id, slack_channel_id
 `
 
 type UpdateChatChannelParams struct {
-	Name          string
-	WebhookUrlEnc string
-	UrlHint       string
-	Events        []string
-	Jql           string
-	Active        bool
-	ID            uuid.UUID
+	Name           string
+	WebhookUrlEnc  string
+	UrlHint        string
+	Events         []string
+	Jql            string
+	Active         bool
+	SlackChannelID string
+	ID             uuid.UUID
 }
 
 func (q *Queries) UpdateChatChannel(ctx context.Context, arg UpdateChatChannelParams) (ChatChannel, error) {
@@ -335,6 +348,7 @@ func (q *Queries) UpdateChatChannel(ctx context.Context, arg UpdateChatChannelPa
 		arg.Events,
 		arg.Jql,
 		arg.Active,
+		arg.SlackChannelID,
 		arg.ID,
 	)
 	var i ChatChannel
@@ -351,6 +365,8 @@ func (q *Queries) UpdateChatChannel(ctx context.Context, arg UpdateChatChannelPa
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SlackWorkspaceID,
+		&i.SlackChannelID,
 	)
 	return i, err
 }

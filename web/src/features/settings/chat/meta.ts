@@ -6,6 +6,7 @@ export type ChatChannel = Schemas["ChatChannel"];
 export type ChatProvider = Schemas["ChatProvider"];
 export type ChatEvent = Schemas["ChatEvent"];
 export type ChatDelivery = Schemas["ChatDelivery"];
+export type SlackChannelChoice = Schemas["SlackChannelChoice"];
 
 export const PROVIDERS: { id: ChatProvider; label: string; icon: LucideIcon; urlExample: string; steps: string[] }[] = [
   {
@@ -67,6 +68,14 @@ export const chatChannelsQuery = (projectKey: string) =>
   queryOptions({
     queryKey: ["chat-channels", projectKey],
     queryFn: () => unwrap(api.GET("/projects/{projectKey}/chat-channels", { params: { path: { projectKey } } })),
+    staleTime: 30_000,
+  });
+
+/** The connected Slack workspaces and their channels matching a search, for the channel picker. */
+export const slackChannelsQuery = (projectKey: string, query: string) =>
+  queryOptions({
+    queryKey: ["slack-channels", projectKey, query],
+    queryFn: () => unwrap(api.GET("/projects/{projectKey}/chat-channels/slack-channels", { params: { path: { projectKey }, query: { query } } })),
     staleTime: 30_000,
   });
 

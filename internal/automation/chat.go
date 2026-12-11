@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -21,38 +22,66 @@ import (
 	"github.com/workflowproj/workflow/internal/db/dbq"
 	"github.com/workflowproj/workflow/internal/jobs"
 	"github.com/workflowproj/workflow/internal/mention"
+	"github.com/workflowproj/workflow/internal/slackapi"
 	"github.com/workflowproj/workflow/internal/tracker"
 )
 
 // ---------------------------------------------------------------------------
-// Slack and Mattermost channels (incoming webhooks), managed by project admins.
+// Slack and Mattermost channels, managed by project admins. A channel is reached through its
+// incoming webhook, or (Slack only) by the Slack app's bot in a connected workspace.
 
 type ChatChannelInput struct {
 	Provider   string
 	Name       string
 	WebhookURL string
-	Events     []string
-	JQL        string
-	Active     bool
+	// SlackWorkspaceID and SlackChannelID name a channel the Slack app posts to, instead of a
+	// webhook URL.
+	SlackWorkspaceID *uuid.UUID
+	SlackChannelID   string
+	Events           []string
+	JQL              string
+	Active           bool
 }
 
 type ChatChannelPatch struct {
 	Name       *string
 	WebhookURL *string // nil keeps the current URL
-	Events     *[]string
-	JQL        *string
-	Active     *bool
+	// SlackChannelID moves a channel the Slack app posts to (within its workspace).
+	SlackChannelID *string
+	Events         *[]string
+	JQL            *string
+	Active         *bool
 }
 
-func (s *Service) validateChat(ctx context.Context, actor *authz.Actor, provider, name, webhookURL string, events []string, jql string) error {
+// slackChannelID matches the IDs of public (C…) and private (G…) Slack channels.
+var slackChannelID = regexp.MustCompile(`^[CG][A-Z0-9]{2,20}$`)
+
+// validateChat checks a channel. workspace is nil for a webhook channel.
+func (s *Service) validateChat(ctx context.Context, actor *authz.Actor, provider, name, webhookURL string, workspace *uuid.UUID, slackChannel string, events []string, jql string) error {
 	if provider != chat.Slack && provider != chat.Mattermost {
 		return apperr.Invalid("provider", "provider must be slack or mattermost")
 	}
 	if strings.TrimSpace(name) == "" {
 		return apperr.Invalid("name", "name the channel, e.g. #team-payments")
 	}
-	if err := chat.ValidateWebhookURL(provider, webhookURL); err != nil {
-		return apperr.Invalid("webhookUrl", "%v", err)
+	switch {
+	case workspace == nil:
+		if slackChannel != "" {
+			return apperr.Invalid("slackWorkspaceId", "choose the Slack workspace the channel is in")
+		}
+		if err := chat.ValidateWebhookURL(provider, webhookURL); err != nil {
+			return apperr.Invalid("webhookUrl", "%v", err)
+		}
+	case provider != chat.Slack:
+		return apperr.Invalid("slackWorkspaceId", "only Slack channels can be reached through the Slack app")
+	case webhookURL != "":
+		return apperr.Invalid("webhookUrl", "give a webhook URL or a channel of the Slack app, not both")
+	case !slackChannelID.MatchString(slackChannel):
+		return apperr.Invalid("slackChannelId", "choose a Slack channel")
+	default:
+		if ws, err := s.Q.GetSlackWorkspace(ctx, *workspace); err != nil || ws.RevokedAt != nil || ws.BotTokenEnc == "" {
+			return apperr.Invalid("slackWorkspaceId", "that Slack workspace is not connected")
+		}
 	}
 	if len(events) == 0 {
 		return apperr.Invalid("events", "choose at least one event")
@@ -84,15 +113,22 @@ func (s *Service) CreateChatChannel(ctx context.Context, actor *authz.Actor, pro
 		return dbq.ChatChannel{}, err
 	}
 	in.WebhookURL = strings.TrimSpace(in.WebhookURL)
-	if err := s.validateChat(ctx, actor, in.Provider, in.Name, in.WebhookURL, in.Events, in.JQL); err != nil {
+	in.SlackChannelID = strings.TrimSpace(in.SlackChannelID)
+	if err := s.validateChat(ctx, actor, in.Provider, in.Name, in.WebhookURL, in.SlackWorkspaceID, in.SlackChannelID, in.Events, in.JQL); err != nil {
 		return dbq.ChatChannel{}, err
 	}
-	ch, err := s.Q.CreateChatChannel(ctx, dbq.CreateChatChannelParams{
-		ProjectID: p.ID, Provider: in.Provider, Name: strings.TrimSpace(in.Name), WebhookUrlEnc: s.Box.Seal([]byte(in.WebhookURL)),
-		UrlHint: chat.URLHint(in.WebhookURL), Events: in.Events, Jql: strings.TrimSpace(in.JQL), Active: in.Active, CreatedBy: actor.UserID(),
-	})
+	params := dbq.CreateChatChannelParams{
+		ProjectID: p.ID, Provider: in.Provider, Name: strings.TrimSpace(in.Name),
+		Events: in.Events, Jql: strings.TrimSpace(in.JQL), Active: in.Active, CreatedBy: actor.UserID(),
+	}
+	if in.SlackWorkspaceID != nil {
+		params.SlackWorkspaceID, params.SlackChannelID = in.SlackWorkspaceID, in.SlackChannelID
+	} else {
+		params.WebhookUrlEnc, params.UrlHint = s.Box.Seal([]byte(in.WebhookURL)), chat.URLHint(in.WebhookURL)
+	}
+	ch, err := s.Q.CreateChatChannel(ctx, params)
 	if err == nil {
-		tracker.Audit(ctx, s.Q, actor, "chat.create", "chat_channel", ch.ID.String(), &p.ID, map[string]any{"provider": ch.Provider, "name": ch.Name})
+		tracker.Audit(ctx, s.Q, actor, "chat.create", "chat_channel", ch.ID.String(), &p.ID, map[string]any{"provider": ch.Provider, "name": ch.Name, "slackApp": ch.SlackWorkspaceID != nil})
 	}
 	return ch, err
 }
@@ -114,13 +150,20 @@ func (s *Service) UpdateChatChannel(ctx context.Context, actor *authz.Actor, id 
 	if err != nil {
 		return ch, err
 	}
-	raw, err := s.Box.Open(ch.WebhookUrlEnc)
-	if err != nil {
-		return ch, err
+	webhookURL, slackChannel, name, events, jql, active := "", ch.SlackChannelID, ch.Name, ch.Events, ch.Jql, ch.Active
+	byApp := ch.SlackWorkspaceID != nil
+	if !byApp {
+		raw, err := s.Box.Open(ch.WebhookUrlEnc)
+		if err != nil {
+			return ch, err
+		}
+		webhookURL = string(raw)
 	}
-	webhookURL, name, events, jql, active := string(raw), ch.Name, ch.Events, ch.Jql, ch.Active
 	if in.WebhookURL != nil && strings.TrimSpace(*in.WebhookURL) != "" {
 		webhookURL = strings.TrimSpace(*in.WebhookURL)
+	}
+	if in.SlackChannelID != nil && (byApp || strings.TrimSpace(*in.SlackChannelID) != "") {
+		slackChannel = strings.TrimSpace(*in.SlackChannelID)
 	}
 	if in.Name != nil {
 		name = strings.TrimSpace(*in.Name)
@@ -134,12 +177,14 @@ func (s *Service) UpdateChatChannel(ctx context.Context, actor *authz.Actor, id 
 	if in.Active != nil {
 		active = *in.Active
 	}
-	if err := s.validateChat(ctx, actor, ch.Provider, name, webhookURL, events, jql); err != nil {
+	if err := s.validateChat(ctx, actor, ch.Provider, name, webhookURL, ch.SlackWorkspaceID, slackChannel, events, jql); err != nil {
 		return ch, err
 	}
-	out, err := s.Q.UpdateChatChannel(ctx, dbq.UpdateChatChannelParams{
-		ID: id, Name: name, WebhookUrlEnc: s.Box.Seal([]byte(webhookURL)), UrlHint: chat.URLHint(webhookURL), Events: events, Jql: jql, Active: active,
-	})
+	params := dbq.UpdateChatChannelParams{ID: id, Name: name, Events: events, Jql: jql, Active: active, SlackChannelID: slackChannel}
+	if !byApp {
+		params.WebhookUrlEnc, params.UrlHint = s.Box.Seal([]byte(webhookURL)), chat.URLHint(webhookURL)
+	}
+	out, err := s.Q.UpdateChatChannel(ctx, params)
 	if err == nil {
 		tracker.Audit(ctx, s.Q, actor, "chat.update", "chat_channel", id.String(), &p.ID, map[string]any{"name": out.Name, "active": out.Active})
 	}
@@ -289,6 +334,14 @@ func (s *Service) DeliverChat(ctx context.Context, deliveryID uuid.UUID) error {
 	if err != nil {
 		return nil
 	}
+	finish := func(status string, code *int32, msg *string) {
+		if uerr := s.Q.FinishChatDelivery(ctx, dbq.FinishChatDeliveryParams{ID: d.ID, Status: status, ResponseStatus: code, LastError: msg}); uerr != nil {
+			s.Log.Warn("record chat delivery", "error", uerr)
+		}
+	}
+	if ch.SlackWorkspaceID != nil {
+		return s.deliverBySlackApp(ctx, ch, d, finish)
+	}
 	raw, err := s.Box.Open(ch.WebhookUrlEnc)
 	if err != nil {
 		return err
@@ -300,11 +353,6 @@ func (s *Service) DeliverChat(ctx context.Context, deliveryID uuid.UUID) error {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "workflow-platform-chat/1.0")
 	res, err := s.HTTP.Do(req)
-	finish := func(status string, code *int32, msg *string) {
-		if uerr := s.Q.FinishChatDelivery(ctx, dbq.FinishChatDeliveryParams{ID: d.ID, Status: status, ResponseStatus: code, LastError: msg}); uerr != nil {
-			s.Log.Warn("record chat delivery", "error", uerr)
-		}
-	}
 	if err != nil {
 		m := err.Error()
 		finish("failed", nil, &m)
@@ -321,6 +369,52 @@ func (s *Service) DeliverChat(ctx context.Context, deliveryID uuid.UUID) error {
 	finish("failed", &code, &m)
 	if res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500 {
 		return &statusError{res.StatusCode}
+	}
+	return nil
+}
+
+// deliverBySlackApp posts a stored message with the Slack app's bot. Slack answers refusals with
+// HTTP 200 and an error code: a channel the bot cannot post to or a removed app is recorded and
+// not retried, like a deleted webhook.
+func (s *Service) deliverBySlackApp(ctx context.Context, ch dbq.ChatChannel, d dbq.ChatDelivery, finish func(string, *int32, *string)) error {
+	fail := func(msg string) error {
+		finish("failed", nil, &msg)
+		return nil
+	}
+	ws, err := s.Q.GetSlackWorkspace(ctx, *ch.SlackWorkspaceID)
+	if err != nil || ws.RevokedAt != nil || ws.BotTokenEnc == "" {
+		return fail("the Slack workspace is disconnected: an administrator can connect it again under Administration → Slack")
+	}
+	token, err := s.Box.Open(ws.BotTokenEnc)
+	if err != nil {
+		return err
+	}
+	var body map[string]any
+	if err := json.Unmarshal(d.Payload, &body); err != nil {
+		return fail("stored message is not valid JSON")
+	}
+	_, err = s.Slack.PostMessage(ctx, string(token), ch.SlackChannelID, body)
+	if err == nil {
+		ok := int32(http.StatusOK)
+		finish("delivered", &ok, nil)
+		return nil
+	}
+	msg := err.Error()
+	switch slackapi.Code(err) {
+	case "not_in_channel":
+		msg = "the Slack app is not in this private channel: invite it with /invite"
+	case "channel_not_found", "is_archived":
+		msg = "Slack has no such channel any more (" + slackapi.Code(err) + ")"
+	}
+	finish("failed", nil, &msg)
+	if slackapi.Revoked(err) {
+		if rerr := s.Q.RevokeSlackWorkspace(ctx, ws.ID); rerr != nil {
+			s.Log.Warn("mark slack workspace revoked", "error", rerr)
+		}
+		return nil
+	}
+	if slackapi.Temporary(err) {
+		return err
 	}
 	return nil
 }

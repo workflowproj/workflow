@@ -14,6 +14,7 @@ import (
 	"github.com/workflowproj/workflow/internal/authz"
 	"github.com/workflowproj/workflow/internal/db"
 	"github.com/workflowproj/workflow/internal/db/dbq"
+	"github.com/workflowproj/workflow/internal/jobs"
 	"github.com/workflowproj/workflow/internal/notify"
 )
 
@@ -180,6 +181,13 @@ func (s *Service) Notify(ctx context.Context, q *dbq.Queries, userIDs []uuid.UUI
 		}
 		if delivery != nil && *delivery == notify.Immediate && s.Jobs != nil {
 			if err := notify.Schedule(ctx, s.Jobs, s.Cfg.EmailBatchWindow, s.Now(), u, *issueID); err != nil {
+				return err
+			}
+		}
+		// The Slack app sends some kinds as direct messages; the worker decides from the person's
+		// settings, since most people in most installations have no choice stored.
+		if issueID != nil && s.Jobs != nil && s.Cfg.SlackApp() && !notify.PortalKind(kind) {
+			if _, err := s.Jobs.Insert(ctx, jobs.SlackNotify{UserID: u, IssueID: *issueID, ActorID: except, What: kind, Title: title, Body: body}, nil); err != nil {
 				return err
 			}
 		}

@@ -31,6 +31,7 @@ import (
 	"github.com/workflowproj/workflow/internal/mention"
 	"github.com/workflowproj/workflow/internal/netguard"
 	"github.com/workflowproj/workflow/internal/secure"
+	"github.com/workflowproj/workflow/internal/slackapi"
 	"github.com/workflowproj/workflow/internal/tracker"
 	"github.com/workflowproj/workflow/internal/workflow"
 )
@@ -45,12 +46,15 @@ type Service struct {
 	Cfg     *config.Config
 	Log     *slog.Logger
 	HTTP    *http.Client
+	// Slack calls Slack's Web API for channels the Slack app's bot posts to.
+	Slack *slackapi.Client
 }
 
 func New(pool *pgxpool.Pool, tr *tracker.Service, eval *workflow.Evaluator, enq jobs.Enqueuer, box *secure.Box, cfg *config.Config, log *slog.Logger) *Service {
 	return &Service{
 		Pool: pool, Q: dbq.New(pool), Tracker: tr, Eval: eval, Jobs: enq, Box: box, Cfg: cfg, Log: log,
-		HTTP: netguard.Client(10*time.Second, cfg.WebhookAllowPrivate, cfg.OutboundAllowedHosts...),
+		HTTP:  netguard.Client(10*time.Second, cfg.WebhookAllowPrivate, cfg.OutboundAllowedHosts...),
+		Slack: &slackapi.Client{HTTP: netguard.Client(10*time.Second, cfg.WebhookAllowPrivate, cfg.OutboundAllowedHosts...), BaseURL: cfg.SlackAPIURL},
 	}
 }
 

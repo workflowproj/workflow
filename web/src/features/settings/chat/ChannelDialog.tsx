@@ -1,14 +1,15 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Lock, Search } from "lucide-react";
 import { api, ApiError, unwrap, type Schemas } from "@/api/client";
 import { Button, Checkbox, Field, Input, Modal, useToast } from "@/components/ui";
 import { ErrorBox } from "@/components/ErrorBox";
 import { JqlEditor, type JqlError } from "@/features/search/JqlEditor";
 import { cn } from "@/lib/cn";
-import { Callout } from "../common";
-import { EVENT_GROUPS, PROVIDERS, providerOf, type ChatChannel, type ChatEvent, type ChatProvider } from "./meta";
+import { Callout, useDebounced } from "../common";
+import { EVENT_GROUPS, PROVIDERS, providerOf, slackChannelsQuery, type ChatChannel, type ChatEvent, type ChatProvider, type SlackChannelChoice } from "./meta";
 
-/** ChannelDialog adds a Slack / Mattermost channel or edits one (the webhook URL is write-only). */
+/** ChannelDialog adds a Slack / Mattermost channel or edits one (the webhook URL is write-only). Slack channels can also be picked by name when the Slack app is connected. */
 export function ChannelDialog({ projectKey, channel, onClose }: { projectKey: string; channel?: ChatChannel; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -21,17 +22,28 @@ export function ChannelDialog({ projectKey, channel, onClose }: { projectKey: st
   const [active, setActive] = useState(channel?.active ?? true);
   const everything = events.includes("*");
   const p = providerOf(provider);
+  // Slack channels are reached by the Slack app when a workspace is connected, or by a webhook.
+  const slack = useQuery({ ...slackChannelsQuery(projectKey, ""), enabled: provider === "slack" && (!editing || channel.delivery === "slack_app") });
+  const appConnected = (slack.data?.workspaces.length ?? 0) > 0;
+  const [method, setMethod] = useState<"slack_app" | "webhook" | null>(channel?.delivery ?? null);
+  const byApp = provider === "slack" && (method ?? (appConnected ? "slack_app" : "webhook")) === "slack_app";
+  const [picked, setPicked] = useState<SlackChannelChoice | null>(null);
+  const pick = (c: SlackChannelChoice) => {
+    // The name follows the channel until someone types their own.
+    if (!name.trim() || name === (picked ? `#${picked.name}` : "")) setName(`#${c.name}`);
+    setPicked(c);
+  };
 
   const save = useMutation({
     mutationFn: () => {
       if (channel) {
         const body: Schemas["ChatChannelPatch"] = { name: name.trim(), events, jql: jql.trim(), active };
-        if (url.trim()) body.webhookUrl = url.trim();
+        if (byApp && picked) body.slackChannelId = picked.id;
+        if (!byApp && url.trim()) body.webhookUrl = url.trim();
         return unwrap(api.PATCH("/chat-channels/{channelId}", { params: { path: { channelId: channel.id } }, body }));
       }
-      return unwrap(
-        api.POST("/projects/{projectKey}/chat-channels", { params: { path: { projectKey } }, body: { provider, name: name.trim(), webhookUrl: url.trim(), events, jql: jql.trim(), active } }),
-      );
+      const target = byApp ? { slackWorkspaceId: picked?.workspaceId, slackChannelId: picked?.id } : { webhookUrl: url.trim() };
+      return unwrap(api.POST("/projects/{projectKey}/chat-channels", { params: { path: { projectKey } }, body: { provider, name: name.trim(), ...target, events, jql: jql.trim(), active } }));
     },
     onSuccess: (c) => {
       qc.invalidateQueries({ queryKey: ["chat-channels", projectKey] });
@@ -57,7 +69,7 @@ export function ChannelDialog({ projectKey, channel, onClose }: { projectKey: st
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" type="submit" form="chat-form" loading={save.isPending} disabled={!name.trim() || (!editing && !url.trim()) || events.length === 0}>
+          <Button variant="primary" type="submit" form="chat-form" loading={save.isPending} disabled={!name.trim() || (!editing && (byApp ? !picked : !url.trim())) || events.length === 0}>
             {editing ? "Save" : "Add channel"}
           </Button>
         </>
@@ -90,7 +102,31 @@ export function ChannelDialog({ projectKey, channel, onClose }: { projectKey: st
             </button>
           ))}
         </div>
-        {!editing && (
+        {!editing && provider === "slack" && appConnected && (
+          <div role="radiogroup" aria-label="How to reach Slack" className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
+            {(
+              [
+                ["slack_app", "Slack app (pick a channel)"],
+                ["webhook", "Incoming webhook URL"],
+              ] as const
+            ).map(([id, label]) => (
+              <label key={id} className="inline-flex cursor-pointer items-center gap-2">
+                <input type="radio" name="chat-delivery" className="size-4 accent-accent" checked={byApp === (id === "slack_app")} onChange={() => setMethod(id)} />
+                {label}
+              </label>
+            ))}
+          </div>
+        )}
+        {byApp && (
+          <SlackChannelPicker
+            projectKey={projectKey}
+            picked={picked}
+            onPick={pick}
+            current={editing ? channel : undefined}
+            error={fe.slackChannelId ?? fe.slackWorkspaceId}
+          />
+        )}
+        {!editing && !byApp && (
           <div className="rounded-md border border-line bg-surface-2/60 px-3 py-2.5 text-[13px]">
             <p className="mb-1 font-medium">Get an incoming webhook URL from {p.label}</p>
             <ol className="list-decimal space-y-0.5 pl-5 text-muted">
@@ -100,10 +136,11 @@ export function ChannelDialog({ projectKey, channel, onClose }: { projectKey: st
             </ol>
           </div>
         )}
-        <div className="grid gap-4 sm:grid-cols-[13rem_1fr]">
+        <div className={cn("grid gap-4", !byApp && "sm:grid-cols-[13rem_1fr]")}>
           <Field label="Name" required error={fe.name} hint="How people recognise it">
-            {(id) => <Input id={id} autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="#team-payments" invalid={!!fe.name} />}
+            {(id) => <Input id={id} autoFocus={!byApp} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="#team-payments" invalid={!!fe.name} />}
           </Field>
+          {!byApp && (
           <Field label="Webhook URL" required={!editing} error={fe.webhookUrl} hint={editing ? `Currently ${channel.urlHint}. Leave empty to keep it.` : "Stored encrypted and never shown again."}>
             {(id) => (
               <Input
@@ -119,6 +156,7 @@ export function ChannelDialog({ projectKey, channel, onClose }: { projectKey: st
               />
             )}
           </Field>
+          )}
         </div>
         {provider === "mattermost" && (
           <Callout tone="info" title="Self-hosted Mattermost on a private network?">
@@ -155,5 +193,77 @@ export function ChannelDialog({ projectKey, channel, onClose }: { projectKey: st
         {err && Object.keys(fe).length === 0 && !jqlError && <ErrorBox error={err} />}
       </form>
     </Modal>
+  );
+}
+
+/** SlackChannelPicker finds a channel of the connected workspaces by name. */
+function SlackChannelPicker({
+  projectKey,
+  picked,
+  onPick,
+  current,
+  error,
+}: {
+  projectKey: string;
+  picked: SlackChannelChoice | null;
+  onPick: (c: SlackChannelChoice) => void;
+  current?: ChatChannel;
+  error?: string;
+}) {
+  const [search, setSearch] = useState("");
+  const query = useDebounced(search.trim(), 200);
+  const q = useQuery({ ...slackChannelsQuery(projectKey, query), placeholderData: keepPreviousData });
+  // When editing, only the channel's own workspace can be chosen: a channel stays in its workspace.
+  const channels = (q.data?.channels ?? []).filter((c) => !current || c.workspaceId === current.slackWorkspaceId);
+  const several = (q.data?.workspaces.length ?? 0) > 1 && !current;
+  return (
+    <Field
+      label="Slack channel"
+      required={!current}
+      error={error}
+      hint={
+        current
+          ? `Posts to ${current.slackChannelId} in ${current.slackWorkspace ?? "Slack"}. Pick another channel to move it.`
+          : "Public channels, and private ones the Workflow app was invited to (/invite @Workflow)."
+      }
+    >
+      {(id) => (
+        <div className="rounded-md border border-line">
+          <div className="relative border-b border-line">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" aria-hidden />
+            <Input id={id} autoFocus={!current} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search channels" className="border-0 pl-8 shadow-none" autoComplete="off" />
+          </div>
+          <div role="radiogroup" aria-label="Matching channels" className="max-h-44 overflow-y-auto p-1">
+            {q.isLoading ? (
+              <p className="px-2 py-3 text-[13px] text-muted">Loading channels…</p>
+            ) : q.data?.error ? (
+              <p className="px-2 py-3 text-[13px] text-danger">{q.data.error}</p>
+            ) : channels.length === 0 ? (
+              <p className="px-2 py-3 text-[13px] text-muted">{query ? `No channel matches “${query}”.` : "No channels found."}</p>
+            ) : (
+              channels.map((c) => {
+                const on = picked?.id === c.id && picked.workspaceId === c.workspaceId;
+                return (
+                  <button
+                    key={`${c.workspaceId}/${c.id}`}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => onPick(c)}
+                    className={cn("flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm", on ? "bg-accent-soft font-medium text-accent" : "hover:bg-surface-2")}
+                  >
+                    {c.private ? <Lock className="size-3.5 shrink-0 text-faint" aria-label="Private channel" /> : <span className="w-3.5 shrink-0 text-center text-faint" aria-hidden>
+                        #
+                      </span>}
+                    <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                    {several && <span className="shrink-0 text-xs font-normal text-muted">{c.workspace}</span>}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </Field>
   );
 }

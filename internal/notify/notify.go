@@ -65,6 +65,12 @@ func (k Kind) Deliveries() []string {
 	return []string{Immediate, Digest, Off}
 }
 
+// PortalKind reports whether a kind is about service requests followed in the customer portal.
+func PortalKind(key string) bool {
+	k, ok := KindByKey(key)
+	return ok && k.Portal
+}
+
 // KindByKey finds a kind.
 func KindByKey(key string) (Kind, bool) {
 	i := slices.IndexFunc(Kinds, func(k Kind) bool { return k.Key == key })

@@ -39,7 +39,7 @@ export function ChatSettings() {
           <EmptyState
             icon={<MessagesSquare className="size-8" />}
             title="No chat channels yet"
-            body="Add a channel's incoming webhook to post new issues, status changes, comments, sprints, releases, merged pull requests and failed pipelines."
+            body="Pick a Slack channel, or add a channel's incoming webhook, to post new issues, status changes, comments, sprints, releases, merged pull requests and failed pipelines."
             action={<Button onClick={() => setDialog("new")}>Add channel</Button>}
           />
         </div>
@@ -111,10 +111,18 @@ function ChannelCard({ channel: c, projectKey, onEdit, onLog }: { channel: ChatC
             <h3 className="font-semibold break-all">{c.name}</h3>
             <Badge>{p.label}</Badge>
             {!c.active && <Badge tone="warning">Paused</Badge>}
+            {!c.connected && <Badge tone="danger">Workspace disconnected</Badge>}
           </div>
-          <p className="mt-0.5 font-mono text-xs break-all text-muted" title="The webhook URL is stored encrypted; only its host and last characters are shown">
-            {c.urlHint}
-          </p>
+          {c.delivery === "slack_app" ? (
+            <p className="mt-0.5 text-xs text-muted">
+              Slack app{c.slackWorkspace ? ` in ${c.slackWorkspace}` : ""} · <span className="font-mono">{c.slackChannelId}</span>
+              {!c.connected && " · an administrator can connect the workspace again under Administration → Slack"}
+            </p>
+          ) : (
+            <p className="mt-0.5 font-mono text-xs break-all text-muted" title="The webhook URL is stored encrypted; only its host and last characters are shown">
+              {c.urlHint}
+            </p>
+          )}
           <div className="mt-2 flex flex-wrap gap-1">
             {everything ? (
               <Badge tone="accent" className="normal-case">

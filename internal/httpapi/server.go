@@ -43,6 +43,7 @@ import (
 	"github.com/workflowproj/workflow/internal/scm"
 	"github.com/workflowproj/workflow/internal/secure"
 	"github.com/workflowproj/workflow/internal/servicedesk"
+	"github.com/workflowproj/workflow/internal/slackapp"
 	"github.com/workflowproj/workflow/internal/telemetry"
 	"github.com/workflowproj/workflow/internal/tracker"
 )
@@ -69,6 +70,8 @@ type Server struct {
 	OAuth *oauth.Server
 	// ServiceDesk serves service projects' settings, queues and requests, and the customer portal.
 	ServiceDesk *servicedesk.Service
+	// Slack is the Slack app.
+	Slack *slackapp.Service
 
 	limitState limitState
 }
@@ -225,6 +228,9 @@ func (s *Server) WebHandler(ui http.Handler) http.Handler {
 	mux.HandleFunc("GET /auth/{provider}/callback", s.Auth.HandleCallback)
 	// The IdP's server calls this (OpenID Connect Back-Channel Logout); no cookies, no CSRF header.
 	mux.HandleFunc("POST /auth/{provider}/backchannel-logout", s.Auth.HandleBackchannelLogout)
+	// Adding the Slack app to a workspace: an organisation admin's browser goes to Slack and back.
+	mux.HandleFunc("GET "+slackapp.InstallPath, s.slackInstall)
+	mux.HandleFunc("GET "+slackapp.CallbackPath, s.slackCallback)
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /readyz", s.ready)
 	if ui != nil {
@@ -241,6 +247,9 @@ func (s *Server) HooksHandler(scimHandler interface {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /hooks/{provider}/{connection}", s.SCM.HandleWebhook)
 	mux.HandleFunc("POST /hooks/chat/{provider}", s.Automation.HandleChatCommand) // Slack / Mattermost /wfm
+	// The Slack app: link previews and uninstalls, then shortcuts and forms.
+	mux.HandleFunc("POST "+slackapp.EventsPath, s.Slack.HandleEvents)
+	mux.HandleFunc("POST "+slackapp.InteractivePath, s.Slack.HandleInteractive)
 	// One-click unsubscribe from notification emails (RFC 8058): mail providers POST here.
 	mux.HandleFunc("GET "+notify.UnsubscribePath, s.Notify.HandleUnsubscribe)
 	mux.HandleFunc("POST "+notify.UnsubscribePath, s.Notify.HandleUnsubscribe)

@@ -425,6 +425,65 @@ export interface paths {
         patch: operations["updateMyEmailNotifications"];
         trace?: never;
     };
+    "/me/slack-notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which notifications you also get as direct messages in Slack */
+        get: operations["getMySlackNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change which notifications you get in Slack
+         * @description Only the kinds sent change.
+         */
+        patch: operations["updateMySlackNotifications"];
+        trace?: never;
+    };
+    "/admin/slack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Slack app and the workspaces it is installed in */
+        get: operations["adminGetSlackStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/slack/workspaces/{workspaceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect a Slack workspace
+         * @description Forgets the workspace's bot token. Channels that post through the app stay and fail until
+         *     the workspace is connected again. Remove the app itself in Slack.
+         */
+        delete: operations["adminDisconnectSlackWorkspace"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/email": {
         parameters: {
             query?: never;
@@ -2672,6 +2731,27 @@ export interface paths {
         get: operations["listChatChannels"];
         put?: never;
         post: operations["createChatChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectKey}/chat-channels/slack-channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Slack channels the Slack app can post to
+         * @description The connected workspaces, and their channels whose name contains the query: public channels
+         *     and the private ones the app was invited to. At most 50 channels are returned.
+         */
+        get: operations["listSlackChannels"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5828,28 +5908,121 @@ export interface components {
         };
         /** @enum {string} */
         ChatProvider: "slack" | "mattermost";
+        /**
+         * @description How messages reach the channel, through its incoming webhook or posted by the Slack app's bot
+         * @enum {string}
+         */
+        ChatDeliveryMethod: "webhook" | "slack_app";
+        SlackChannelChoice: {
+            /** Format: uuid */
+            workspaceId: string;
+            workspace: string;
+            id: string;
+            /** @description Without the leading # */
+            name: string;
+            private: boolean;
+        };
+        SlackChannelChoices: {
+            /** @description Connected workspaces; empty when the Slack app is not installed anywhere */
+            workspaces: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
+            channels: components["schemas"]["SlackChannelChoice"][];
+            /** @description Why channels could not be listed */
+            error?: string;
+        };
+        SlackWorkspace: {
+            /** Format: uuid */
+            id: string;
+            /** @description Slack's ID of the workspace */
+            teamId: string;
+            name: string;
+            /** @description The workspace's address without .slack.com, when known */
+            domain: string;
+            /** @description False after the app was removed in Slack or the workspace was disconnected here */
+            connected: boolean;
+            /** Format: date-time */
+            installedAt: string;
+            /** @description Display name of the administrator who added it */
+            installedBy?: string;
+            /** @description Project channels that post through this workspace */
+            channelCount: number;
+        };
+        SlackStatus: {
+            /** @description True when WFM_SLACK_CLIENT_ID, WFM_SLACK_CLIENT_SECRET and WFM_SLACK_SIGNING_SECRET are set */
+            configured: boolean;
+            /** @description Where an administrator's browser starts Add to Slack */
+            installUrl: string;
+            redirectUrl: string;
+            commandUrl: string;
+            eventsUrl: string;
+            interactivityUrl: string;
+            /** @description The app to create at api.slack.com (YAML), with this server's addresses filled in */
+            manifest: string;
+            workspaces: components["schemas"]["SlackWorkspace"][];
+        };
+        SlackNotificationPreference: {
+            kind: string;
+            label: string;
+            description: string;
+            enabled: boolean;
+            default: boolean;
+        };
+        SlackNotificationSettings: {
+            /** @description False when no Slack workspace is connected */
+            available: boolean;
+            preferences: components["schemas"]["SlackNotificationPreference"][];
+        };
+        SlackNotificationSettingsPatch: {
+            preferences: {
+                kind: string;
+                enabled: boolean;
+            }[];
+        };
         /** @enum {string} */
         ChatEvent: "*" | "issue.created" | "issue.transitioned" | "issue.assigned" | "comment.created" | "sprint.started" | "sprint.completed" | "release.released" | "pr.opened" | "pr.merged" | "pipeline.failed";
         ChatChannel: {
             /** Format: uuid */
             id: string;
             provider: components["schemas"]["ChatProvider"];
+            delivery: components["schemas"]["ChatDeliveryMethod"];
+            /**
+             * Format: uuid
+             * @description The workspace of a channel the Slack app posts to
+             */
+            slackWorkspaceId?: string;
+            /** @description That workspace's name */
+            slackWorkspace?: string;
+            /** @description Slack's ID of the channel the app posts to, e.g. C0123ABCD */
+            slackChannelId?: string;
+            /** @description False when the channel's Slack workspace is disconnected (always true for webhooks) */
+            connected: boolean;
             /** @description Label for people, e.g. #team-payments */
             name: string;
             events: components["schemas"]["ChatEvent"][];
             /** @description Only issues matching this query notify (issue events) */
             jql: string;
             active: boolean;
-            /** @description Host and last characters of the webhook URL (the URL itself is never returned) */
+            /** @description Host and last characters of the webhook URL (the URL itself is never returned); empty for the Slack app */
             urlHint: string;
             /** Format: date-time */
             createdAt: string;
         };
+        /** @description Give either webhookUrl, or slackWorkspaceId and slackChannelId to post through the Slack app. */
         ChatChannelInput: {
             provider: components["schemas"]["ChatProvider"];
             name: string;
             /** @description The channel's incoming webhook URL */
-            webhookUrl: string;
+            webhookUrl?: string;
+            /**
+             * Format: uuid
+             * @description A connected Slack workspace (see listSlackChannels)
+             */
+            slackWorkspaceId?: string;
+            /** @description The channel in that workspace */
+            slackChannelId?: string;
             events: components["schemas"]["ChatEvent"][];
             jql?: string;
             /** @default true */
@@ -5859,6 +6032,8 @@ export interface components {
             name?: string;
             /** @description Omit to keep the current URL */
             webhookUrl?: string;
+            /** @description Another channel of the same workspace (Slack app channels) */
+            slackChannelId?: string;
             events?: components["schemas"]["ChatEvent"][];
             jql?: string;
             active?: boolean;
@@ -7111,6 +7286,94 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["EmailNotificationSettings"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMySlackNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings (the defaults until you change something) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackNotificationSettings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateMySlackNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlackNotificationSettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description The saved settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackNotificationSettings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminGetSlackStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the Slack app is configured, what to enter in Slack, and the workspaces (bot tokens are never returned) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackStatus"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminDisconnectSlackWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };
@@ -11759,6 +12022,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatChannel"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listSlackChannels: {
+        parameters: {
+            query?: {
+                query?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project key (or id) */
+                projectKey: components["parameters"]["ProjectKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspaces and matching channels */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackChannelChoices"];
                 };
             };
             default: components["responses"]["Problem"];

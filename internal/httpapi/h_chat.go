@@ -3,20 +3,50 @@ package httpapi
 import (
 	"context"
 
+	"github.com/google/uuid"
+
 	"github.com/workflowproj/workflow/internal/api"
 	"github.com/workflowproj/workflow/internal/automation"
 	"github.com/workflowproj/workflow/internal/db/dbq"
 )
 
-func chatChannelView(c dbq.ChatChannel) api.ChatChannel {
+// chatChannelView describes a channel; workspaces are the Slack workspaces by ID, for the
+// channels the Slack app posts to.
+func chatChannelView(c dbq.ChatChannel, workspaces map[uuid.UUID]dbq.SlackWorkspace) api.ChatChannel {
 	events := make([]api.ChatEvent, len(c.Events))
 	for i, e := range c.Events {
 		events[i] = api.ChatEvent(e)
 	}
-	return api.ChatChannel{
+	out := api.ChatChannel{
 		Id: c.ID, Provider: api.ChatProvider(c.Provider), Name: c.Name, Events: events, Jql: c.Jql, Active: c.Active,
-		UrlHint: c.UrlHint, CreatedAt: c.CreatedAt,
+		UrlHint: c.UrlHint, CreatedAt: c.CreatedAt, Delivery: api.ChatDeliveryMethodWebhook, Connected: true,
 	}
+	if c.SlackWorkspaceID != nil {
+		ws, ok := workspaces[*c.SlackWorkspaceID]
+		out.Delivery, out.SlackWorkspaceId, out.SlackChannelId = api.ChatDeliveryMethodSlackApp, c.SlackWorkspaceID, &c.SlackChannelID
+		out.Connected = ok && ws.RevokedAt == nil && ws.BotTokenEnc != ""
+		if ok {
+			out.SlackWorkspace = &ws.TeamName
+		}
+	}
+	return out
+}
+
+// slackWorkspaces loads the workspaces some channels post through.
+func (s *Server) slackWorkspaces(ctx context.Context, channels ...dbq.ChatChannel) map[uuid.UUID]dbq.SlackWorkspace {
+	out := map[uuid.UUID]dbq.SlackWorkspace{}
+	for _, c := range channels {
+		if c.SlackWorkspaceID == nil {
+			continue
+		}
+		if _, ok := out[*c.SlackWorkspaceID]; ok {
+			continue
+		}
+		if ws, err := s.Q.GetSlackWorkspace(ctx, *c.SlackWorkspaceID); err == nil {
+			out[ws.ID] = ws
+		}
+	}
+	return out
 }
 
 func chatEvents(in []api.ChatEvent) []string {
@@ -37,8 +67,9 @@ func (s *Server) ListChatChannels(ctx context.Context, req api.ListChatChannelsR
 		return nil, err
 	}
 	out := api.ListChatChannels200JSONResponse{}
+	workspaces := s.slackWorkspaces(ctx, rows...)
 	for _, c := range rows {
-		out = append(out, chatChannelView(c))
+		out = append(out, chatChannelView(c, workspaces))
 	}
 	return out, nil
 }
@@ -54,12 +85,12 @@ func (s *Server) CreateChatChannel(ctx context.Context, req api.CreateChatChanne
 		active = *b.Active
 	}
 	c, err := s.Automation.CreateChatChannel(ctx, a, req.ProjectKey, automation.ChatChannelInput{
-		Provider: string(b.Provider), Name: b.Name, WebhookURL: b.WebhookUrl, Events: chatEvents(b.Events), JQL: deref(b.Jql), Active: active,
+		Provider: string(b.Provider), Name: b.Name, WebhookURL: deref(b.WebhookUrl), SlackWorkspaceID: b.SlackWorkspaceId, SlackChannelID: deref(b.SlackChannelId), Events: chatEvents(b.Events), JQL: deref(b.Jql), Active: active,
 	})
 	if err != nil {
 		return nil, err
 	}
-	return api.CreateChatChannel201JSONResponse(chatChannelView(c)), nil
+	return api.CreateChatChannel201JSONResponse(chatChannelView(c, s.slackWorkspaces(ctx, c))), nil
 }
 
 func (s *Server) UpdateChatChannel(ctx context.Context, req api.UpdateChatChannelRequestObject) (api.UpdateChatChannelResponseObject, error) {
@@ -68,7 +99,7 @@ func (s *Server) UpdateChatChannel(ctx context.Context, req api.UpdateChatChanne
 		return nil, err
 	}
 	b := req.Body
-	patch := automation.ChatChannelPatch{Name: b.Name, WebhookURL: b.WebhookUrl, JQL: b.Jql, Active: b.Active}
+	patch := automation.ChatChannelPatch{Name: b.Name, WebhookURL: b.WebhookUrl, SlackChannelID: b.SlackChannelId, JQL: b.Jql, Active: b.Active}
 	if b.Events != nil {
 		ev := chatEvents(*b.Events)
 		patch.Events = &ev
@@ -77,7 +108,7 @@ func (s *Server) UpdateChatChannel(ctx context.Context, req api.UpdateChatChanne
 	if err != nil {
 		return nil, err
 	}
-	return api.UpdateChatChannel200JSONResponse(chatChannelView(c)), nil
+	return api.UpdateChatChannel200JSONResponse(chatChannelView(c, s.slackWorkspaces(ctx, c))), nil
 }
 
 func (s *Server) DeleteChatChannel(ctx context.Context, req api.DeleteChatChannelRequestObject) (api.DeleteChatChannelResponseObject, error) {

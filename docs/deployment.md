@@ -289,7 +289,9 @@ created its tables, then starts processing jobs.
 Only `hooks` faces the internet, and it serves nothing but webhook deliveries, SCIM, the
 signed one-click unsubscribe links of notification emails (`/hooks/email/unsubscribe`, which
 mail providers call from the internet) and, when it is set up, email to service desks
-(`/hooks/email/inbound`, see [Incoming email](#incoming-email)). The UI, the API and OIDC sign-in are on `web` behind an
+(`/hooks/email/inbound`, see [Incoming email](#incoming-email)). Slack's calls to the `/wfm`
+command and [the Slack app](chat.md#the-slack-app) arrive there too (`/hooks/chat/slack…`); the
+pods answer them from the database and leave every call to Slack to the workers. The UI, the API and OIDC sign-in are on `web` behind an
 internal entry point. Set `WFM_PUBLIC_URL` to the internal URL and `WFM_HOOKS_PUBLIC_URL` to the
 public one: webhook URLs shown to admins, the SCIM base URL and unsubscribe links use the latter.
 

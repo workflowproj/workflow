@@ -141,7 +141,14 @@ type Config struct {
 	// Chat slash commands (/wfm): enabled per provider by its secret.
 	SlackSigningSecret      string
 	MattermostCommandTokens []string
-	ChatCommandProjects     []string // project keys commands may read; empty = every open project
+	// The Slack app (bot channels, creating issues, link previews, direct messages): its OAuth
+	// client, used with SlackSigningSecret. SlackAPIURL is Slack's Web API, and
+	// SlackAuthorizeURL where an install starts; both only change in tests.
+	SlackClientID       string
+	SlackClientSecret   string
+	SlackAPIURL         string
+	SlackAuthorizeURL   string
+	ChatCommandProjects []string // project keys commands may read; empty = every open project
 
 	// Email. Without a host, messages are kept in memory (and logged) instead of sent.
 	SMTP SMTP
@@ -365,6 +372,10 @@ func LoadFrom(get func(string) string) (*Config, error) {
 		AutomationMaxDepth:      e.integer("WFM_AUTOMATION_MAX_DEPTH", 5),
 		OutboundAllowedHosts:    e.list("WFM_OUTBOUND_ALLOWED_HOSTS"),
 		SlackSigningSecret:      e.str("WFM_SLACK_SIGNING_SECRET", ""),
+		SlackClientID:           e.str("WFM_SLACK_CLIENT_ID", ""),
+		SlackClientSecret:       e.str("WFM_SLACK_CLIENT_SECRET", ""),
+		SlackAPIURL:             strings.TrimRight(e.str("WFM_SLACK_API_URL", "https://slack.com/api"), "/"),
+		SlackAuthorizeURL:       e.str("WFM_SLACK_AUTHORIZE_URL", "https://slack.com/oauth/v2/authorize"),
 		MattermostCommandTokens: e.list("WFM_MATTERMOST_COMMAND_TOKENS"),
 		ChatCommandProjects:     e.list("WFM_CHAT_COMMAND_PROJECTS"),
 		WebhookAllowPrivate:     e.boolean("WFM_WEBHOOK_ALLOW_PRIVATE", false),
@@ -458,6 +469,12 @@ func LoadFrom(get func(string) string) (*Config, error) {
 		e.errs = append(e.errs, errors.New("WFM_INBOUND_EMAIL_MAX_MB: must be between 1 and 200"))
 	}
 	e.errs = append(e.errs, validateIMAP(c)...)
+	if (c.SlackClientID == "") != (c.SlackClientSecret == "") {
+		e.errs = append(e.errs, errors.New("WFM_SLACK_CLIENT_ID and WFM_SLACK_CLIENT_SECRET: set both (the Slack app) or neither"))
+	}
+	if c.SlackClientID != "" && c.SlackSigningSecret == "" {
+		e.errs = append(e.errs, errors.New("WFM_SLACK_SIGNING_SECRET: the Slack app needs it to verify Slack's requests"))
+	}
 	if c.ExportMaxRows < 1 {
 		e.errs = append(e.errs, fmt.Errorf("WFM_EXPORT_MAX_ROWS: must be at least 1, got %d", c.ExportMaxRows))
 	}
@@ -569,6 +586,11 @@ func loadOIDC(e *env) []OIDCProvider {
 
 // RunsWeb reports whether this process serves the UI and API.
 func (c *Config) RunsWeb() bool { return c.Mode == ModeWeb || c.Mode == ModeAll }
+
+// SlackApp reports whether the Slack app is configured: its OAuth client and signing secret.
+func (c *Config) SlackApp() bool {
+	return c.SlackClientID != "" && c.SlackClientSecret != "" && c.SlackSigningSecret != ""
+}
 
 // RunsHooks reports whether this process serves the internet-facing webhook and SCIM endpoints.
 func (c *Config) RunsHooks() bool { return c.Mode == ModeHooks || c.Mode == ModeAll }
