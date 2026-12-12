@@ -1116,7 +1116,7 @@ func (q *Queries) ListHistory(ctx context.Context, issueID uuid.UUID) ([]IssueHi
 }
 
 const listNotifications = `-- name: ListNotifications :many
-SELECT n.id, n.user_id, n.issue_id, n.kind, n.title, n.body, n.actor_id, n.read_at, n.created_at, n.email_delivery, n.emailed_at, coalesce(p.key || '-' || i.number, '')::text AS issue_key
+SELECT n.id, n.user_id, n.issue_id, n.kind, n.title, n.body, n.actor_id, n.read_at, n.created_at, n.email_delivery, n.emailed_at, n.link, coalesce(p.key || '-' || i.number, '')::text AS issue_key
 FROM notifications n
 LEFT JOIN issues i ON i.id = n.issue_id
 LEFT JOIN projects p ON p.id = i.project_id
@@ -1143,6 +1143,7 @@ type ListNotificationsRow struct {
 	CreatedAt     time.Time
 	EmailDelivery *string
 	EmailedAt     *time.Time
+	Link          string
 	IssueKey      string
 }
 
@@ -1167,6 +1168,7 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 			&i.CreatedAt,
 			&i.EmailDelivery,
 			&i.EmailedAt,
+			&i.Link,
 			&i.IssueKey,
 		); err != nil {
 			return nil, err

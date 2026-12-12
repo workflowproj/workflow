@@ -27,6 +27,8 @@ tags:
   - name: boards
   - name: sprints
   - name: releases
+  - name: licences
+    description: The software licence register, an optional section of a project.
   - name: programmes
     description: Initiatives in a programme project that team projects' epics work toward.
   - name: issues
@@ -2693,6 +2695,177 @@ paths:
             text/csv:
               schema: { type: string }
         default: { $ref: '#/components/responses/Problem' }
+  # ---------------------------------------------------------------------------
+  # Software licences
+  # ---------------------------------------------------------------------------
+  /projects/{projectKey}/licences:
+    get:
+      operationId: listProjectLicences
+      tags: [licences]
+      summary: A project's software licences, with what they come to
+      description: |
+        For anyone who can browse the project. Answers 404 `licences_off` while the project's
+        Licences section is off. Licence keys are never part of a licence: see `hasKey`.
+      parameters: [{ $ref: '#/components/parameters/ProjectKey' }]
+      responses:
+        "200":
+          description: Licences and their totals
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LicenceList' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createLicence
+      tags: [licences]
+      summary: Add a licence (needs licence.manage)
+      parameters: [{ $ref: '#/components/parameters/ProjectKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LicenceInput' }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Licence' }
+        default: { $ref: '#/components/responses/Problem' }
+  /licences:
+    get:
+      operationId: listLicences
+      tags: [licences]
+      summary: The licences of every project you can browse that has the section on
+      description: Archived projects are left out. Totals are per currency; nothing is converted.
+      parameters:
+        - { name: projects, in: query, description: 'Comma-separated project keys; omit for every project', schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/LicenceStatus' } }
+        - { name: model, in: query, schema: { $ref: '#/components/schemas/LicenceModel' } }
+        - { name: vendor, in: query, description: Exact vendor name (case-insensitive), schema: { type: string } }
+        - { name: holderId, in: query, description: Licences this person holds a seat of, schema: { type: string, format: uuid } }
+        - { name: renewingWithin, in: query, description: Only licences whose renewal date is within this many days, schema: { type: integer, minimum: 1, maximum: 3650 } }
+      responses:
+        "200":
+          description: Licences, their totals and the projects that have the section on
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LicenceOverview' }
+        default: { $ref: '#/components/responses/Problem' }
+  /licences/export:
+    get:
+      operationId: exportLicences
+      tags: [handwritten]
+      summary: The same list as GET /licences, as a CSV file
+      description: |
+        Takes the filters of GET /licences. One row per licence; UTF-8 with a byte order mark and
+        CRLF line endings, and cells a spreadsheet would run as a formula are prefixed with an
+        apostrophe. Licence keys are not exported.
+      parameters:
+        - { name: projects, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: model, in: query, schema: { type: string } }
+        - { name: vendor, in: query, schema: { type: string } }
+        - { name: holderId, in: query, schema: { type: string, format: uuid } }
+        - { name: renewingWithin, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: "`text/csv` attachment"
+          content:
+            text/csv:
+              schema: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+  /licences/{licenceId}:
+    get:
+      operationId: getLicence
+      tags: [licences]
+      summary: One licence, with its seat holders
+      parameters: [{ $ref: '#/components/parameters/LicenceId' }]
+      responses:
+        "200":
+          description: Licence
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Licence' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updateLicence
+      tags: [licences]
+      summary: Change a licence (needs licence.manage)
+      description: |
+        Only the fields sent change. Send `null` to clear seatsPurchased, seatsInUse, ownerId or
+        a date. `key` sets the licence key; an empty string removes it.
+      parameters: [{ $ref: '#/components/parameters/LicenceId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LicencePatch' }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Licence' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteLicence
+      tags: [licences]
+      summary: Delete a licence with its seat holders (needs licence.manage)
+      parameters: [{ $ref: '#/components/parameters/LicenceId' }]
+      responses:
+        "204": { description: Deleted }
+        default: { $ref: '#/components/responses/Problem' }
+  /licences/{licenceId}/seats:
+    post:
+      operationId: assignLicenceSeat
+      tags: [licences]
+      summary: Give someone a seat of a licence for named people (needs licence.manage)
+      description: |
+        Either `userId` (someone with an account) or `name` (anyone else). Answers 409
+        `no_seats_left` when every purchased seat is taken, `already_holds_seat` for a person who
+        has one, and `not_named` for floating and site licences.
+      parameters: [{ $ref: '#/components/parameters/LicenceId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LicenceSeatInput' }
+      responses:
+        "201":
+          description: The licence with its seat holders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Licence' }
+        default: { $ref: '#/components/responses/Problem' }
+  /licences/{licenceId}/seats/{seatId}:
+    delete:
+      operationId: removeLicenceSeat
+      tags: [licences]
+      summary: Take a seat back (needs licence.manage)
+      parameters:
+        - { $ref: '#/components/parameters/LicenceId' }
+        - { name: seatId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Removed }
+        default: { $ref: '#/components/responses/Problem' }
+  /licences/{licenceId}/key/reveal:
+    post:
+      operationId: revealLicenceKey
+      tags: [licences]
+      summary: The licence key (needs licence.manage; every reveal is in the audit log)
+      description: Only for people signed in to the app; access tokens are refused.
+      parameters: [{ $ref: '#/components/parameters/LicenceId' }]
+      responses:
+        "200":
+          description: The key
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key]
+                properties:
+                  key: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
   /bulk-operations:
     get:
       operationId: listBulkOperations
@@ -4162,6 +4335,7 @@ components:
     MetricProjects: { name: projects, in: query, description: 'Comma-separated project keys; omit for every project you can browse', schema: { type: string } }
     MetricJql: { name: jql, in: query, description: 'Optional query the issues must also match. Metrics count work only: never risks or decisions.', schema: { type: string } }
     MetricDays: { name: days, in: query, description: Window in days, ending today, schema: { type: integer, default: 30, minimum: 1, maximum: 365 } }
+    LicenceId: { name: licenceId, in: path, required: true, schema: { type: string, format: uuid } }
     ReleaseId: { name: releaseId, in: path, required: true, schema: { type: string, format: uuid } }
     CommentId: { name: commentId, in: path, required: true, schema: { type: string, format: uuid } }
     LinkId: { name: linkId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -4523,7 +4697,7 @@ components:
         level: { type: integer }
     Project:
       type: object
-      required: [id, key, name, description, template, access, risksDecisions, createdAt, myPermissions]
+      required: [id, key, name, description, template, access, risksDecisions, licences, createdAt, myPermissions]
       properties:
         id: { type: string, format: uuid }
         key: { type: string }
@@ -4535,6 +4709,7 @@ components:
         openRoleKey: { type: string }
         keyAliases: { type: array, items: { type: string } }
         risksDecisions: { type: boolean, description: The Risks and decisions section is on (risk register and decision log) }
+        licences: { type: boolean, description: The Licences section is on (software licence register) }
         createdAt: { type: string, format: date-time }
         myPermissions:
           type: array
@@ -4555,6 +4730,7 @@ components:
         access: { $ref: '#/components/schemas/ProjectAccess' }
         openRoleKey: { type: string, default: member }
         risksDecisions: { type: boolean, description: Turn the Risks and decisions section on or off; defaults to the template's setting }
+        licences: { type: boolean, default: false, description: Turn the Licences section (software licence register) on }
     ProjectPatch:
       type: object
       properties:
@@ -4569,6 +4745,7 @@ components:
           description: |
             On installs the Risk and Decision issue types, their workflows and fields (again if
             anything is missing) and shows the section; off hides it and keeps the issues.
+        licences: { type: boolean, description: Turn the Licences section on or off; off hides it and keeps the licences }
     ProjectMember:
       type: object
       required: [id, role]
@@ -5945,6 +6122,178 @@ components:
         projectKeys: { type: array, items: { type: string } }
         issueTypeKeys: { type: array, items: { type: string } }
 
+    LicenceStatus:
+      type: string
+      enum: [active, trial, cancelled, expired]
+      description: Only active and trial licences count towards seats and costs.
+    LicenceModel:
+      type: string
+      enum: [named, floating, site]
+      description: named = seats for named people; floating = a number of people at the same time; site = everyone, no seats.
+    LicenceCostBasis:
+      type: string
+      enum: [per_seat, total]
+      description: Whether `cost` is the price of one seat or of the whole licence, per billing period.
+    LicenceBillingPeriod:
+      type: string
+      enum: [monthly, quarterly, annual, one_time]
+    Licence:
+      type: object
+      required: [id, projectId, projectKey, projectName, name, vendor, notes, status, model, cost, currency, costBasis, billingPeriod,
+                 yearlyCost, monthlyCost, oneTimeCost, unusedYearlyCost, autoRenew, noticeDays, costCentre, reference, contractUrl,
+                 hasKey, keyHint, canManage, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        projectKey: { type: string }
+        projectName: { type: string }
+        name: { type: string }
+        vendor: { type: string }
+        notes: { type: string, description: Markdown }
+        owner: { $ref: '#/components/schemas/User' }
+        status: { $ref: '#/components/schemas/LicenceStatus' }
+        model: { $ref: '#/components/schemas/LicenceModel' }
+        seatsPurchased: { type: integer }
+        seatsInUse: { type: integer, description: 'Floating licences: the figure entered by hand' }
+        seatsUsed: { type: integer, description: 'Seat holders of a named licence, or seatsInUse of a floating one; absent when not known' }
+        unusedSeats: { type: integer }
+        cost: { type: number, format: double, description: The price per billing period, of one seat or of the whole licence (see costBasis) }
+        currency: { type: string, description: Three-letter currency code }
+        costBasis: { $ref: '#/components/schemas/LicenceCostBasis' }
+        billingPeriod: { $ref: '#/components/schemas/LicenceBillingPeriod' }
+        yearlyCost: { type: number, format: double, description: The recurring cost of a year (0 for a one-time purchase) }
+        monthlyCost: { type: number, format: double }
+        oneTimeCost: { type: number, format: double, description: The cost of a one-time purchase; not part of yearlyCost }
+        unusedYearlyCost: { type: number, format: double, description: The share of yearlyCost paid for seats nobody uses }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        renewalDate: { type: string, format: date }
+        autoRenew: { type: boolean }
+        noticeDays: { type: integer, description: Days of notice the vendor needs to cancel }
+        noticeBy: { type: string, format: date, description: 'The last day to give notice: renewalDate less noticeDays, when the licence renews by itself' }
+        costCentre: { type: string }
+        reference: { type: string, description: Purchase order or contract number }
+        contractUrl: { type: string }
+        hasKey: { type: boolean }
+        keyHint: { type: string, description: 'The end of the stored key, or "stored" for a short one' }
+        canManage: { type: boolean, description: Whether the caller may change the licence and see its key }
+        seats:
+          type: array
+          description: Seat holders; only on a single licence
+          items: { $ref: '#/components/schemas/LicenceSeat' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    LicenceSeat:
+      type: object
+      required: [id, name, email, note, assignedAt]
+      properties:
+        id: { type: string, format: uuid }
+        user: { $ref: '#/components/schemas/User' }
+        name: { type: string, description: The holder's name (the person's display name when they have an account) }
+        email: { type: string }
+        note: { type: string }
+        assignedAt: { type: string, format: date-time }
+    LicenceSeatInput:
+      type: object
+      properties:
+        userId: { type: string, format: uuid }
+        name: { type: string, maxLength: 200 }
+        email: { type: string, maxLength: 320 }
+        note: { type: string, maxLength: 500 }
+    LicenceInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        vendor: { type: string, maxLength: 200 }
+        notes: { type: string }
+        ownerId: { type: string, format: uuid, description: Who is told about renewals }
+        status: { $ref: '#/components/schemas/LicenceStatus' }
+        model: { $ref: '#/components/schemas/LicenceModel' }
+        seatsPurchased: { type: integer, minimum: 0 }
+        seatsInUse: { type: integer, minimum: 0 }
+        cost: { type: number, format: double, minimum: 0 }
+        currency: { type: string, description: Three-letter code; USD when omitted }
+        costBasis: { $ref: '#/components/schemas/LicenceCostBasis' }
+        billingPeriod: { $ref: '#/components/schemas/LicenceBillingPeriod' }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        renewalDate: { type: string, format: date }
+        autoRenew: { type: boolean }
+        noticeDays: { type: integer, minimum: 0, maximum: 3650 }
+        costCentre: { type: string, maxLength: 100 }
+        reference: { type: string, maxLength: 200 }
+        contractUrl: { type: string, maxLength: 2000 }
+        key: { type: string, description: The licence key; stored encrypted and never returned except by the reveal operation }
+    LicencePatch:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        vendor: { type: string, maxLength: 200 }
+        notes: { type: string }
+        ownerId: { type: [string, 'null'], format: uuid }
+        status: { $ref: '#/components/schemas/LicenceStatus' }
+        model: { $ref: '#/components/schemas/LicenceModel' }
+        seatsPurchased: { type: [integer, 'null'], minimum: 0 }
+        seatsInUse: { type: [integer, 'null'], minimum: 0 }
+        cost: { type: number, format: double, minimum: 0 }
+        currency: { type: string }
+        costBasis: { $ref: '#/components/schemas/LicenceCostBasis' }
+        billingPeriod: { $ref: '#/components/schemas/LicenceBillingPeriod' }
+        startDate: { type: [string, 'null'], format: date }
+        endDate: { type: [string, 'null'], format: date }
+        renewalDate: { type: [string, 'null'], format: date }
+        autoRenew: { type: boolean }
+        noticeDays: { type: integer, minimum: 0, maximum: 3650 }
+        costCentre: { type: string, maxLength: 100 }
+        reference: { type: string, maxLength: 200 }
+        contractUrl: { type: string, maxLength: 2000 }
+        key: { type: string }
+    LicenceTotal:
+      type: object
+      required: [currency, licences, yearlyCost, monthlyCost, oneTimeCost, unusedYearlyCost]
+      properties:
+        currency: { type: string }
+        licences: { type: integer }
+        yearlyCost: { type: number, format: double }
+        monthlyCost: { type: number, format: double }
+        oneTimeCost: { type: number, format: double }
+        unusedYearlyCost: { type: number, format: double }
+    LicenceSummary:
+      type: object
+      required: [licences, live, seatsPurchased, seatsUsed, unusedSeats, renewingSoon, totals]
+      properties:
+        licences: { type: integer }
+        live: { type: integer, description: Active and trial licences, the ones the other figures count }
+        seatsPurchased: { type: integer }
+        seatsUsed: { type: integer }
+        unusedSeats: { type: integer }
+        renewingSoon: { type: integer, description: Renewal dates in the next 60 days }
+        totals:
+          type: array
+          description: One per currency, the largest yearly cost first
+          items: { $ref: '#/components/schemas/LicenceTotal' }
+    LicenceList:
+      type: object
+      required: [items, summary]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Licence' } }
+        summary: { $ref: '#/components/schemas/LicenceSummary' }
+    LicenceOverview:
+      type: object
+      required: [items, summary, projects]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Licence' } }
+        summary: { $ref: '#/components/schemas/LicenceSummary' }
+        projects:
+          type: array
+          description: Every project the caller can browse that has the section on, whatever the filters
+          items:
+            type: object
+            required: [key, name]
+            properties:
+              key: { type: string }
+              name: { type: string }
     Notification:
       type: object
       required: [id, kind, title, body, createdAt]
@@ -5954,6 +6303,7 @@ components:
         title: { type: string }
         body: { type: string }
         issueKey: { type: string }
+        link: { type: string, description: 'Where a notification that is not about an issue leads: a path in the app, e.g. a licence' }
         actor: { $ref: '#/components/schemas/User' }
         readAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }

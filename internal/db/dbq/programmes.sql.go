@@ -352,7 +352,7 @@ func (q *Queries) ProgrammeCrossProjectChildren(ctx context.Context, projectID u
 }
 
 const programmeProjects = `-- name: ProgrammeProjects :many
-SELECT p.id, p.key, p.name, p.description, p.lead_id, p.template, p.open_role_id, p.issue_counter, p.archived_at, p.created_at, p.updated_at, p.risks_decisions, p.archived_by FROM programme_projects pp JOIN projects p ON p.id = pp.project_id
+SELECT p.id, p.key, p.name, p.description, p.lead_id, p.template, p.open_role_id, p.issue_counter, p.archived_at, p.created_at, p.updated_at, p.risks_decisions, p.archived_by, p.licences FROM programme_projects pp JOIN projects p ON p.id = pp.project_id
 WHERE pp.programme_id = $1 AND p.archived_at IS NULL
 ORDER BY lower(p.name)
 `
@@ -381,6 +381,7 @@ func (q *Queries) ProgrammeProjects(ctx context.Context, programmeID uuid.UUID) 
 			&i.UpdatedAt,
 			&i.RisksDecisions,
 			&i.ArchivedBy,
+			&i.Licences,
 		); err != nil {
 			return nil, err
 		}
@@ -393,7 +394,7 @@ func (q *Queries) ProgrammeProjects(ctx context.Context, programmeID uuid.UUID) 
 }
 
 const programmesOfProject = `-- name: ProgrammesOfProject :many
-SELECT p.id, p.key, p.name, p.description, p.lead_id, p.template, p.open_role_id, p.issue_counter, p.archived_at, p.created_at, p.updated_at, p.risks_decisions, p.archived_by FROM programme_projects pp JOIN projects p ON p.id = pp.programme_id
+SELECT p.id, p.key, p.name, p.description, p.lead_id, p.template, p.open_role_id, p.issue_counter, p.archived_at, p.created_at, p.updated_at, p.risks_decisions, p.archived_by, p.licences FROM programme_projects pp JOIN projects p ON p.id = pp.programme_id
 WHERE pp.project_id = $1 AND p.archived_at IS NULL
 ORDER BY lower(p.name)
 `
@@ -422,6 +423,7 @@ func (q *Queries) ProgrammesOfProject(ctx context.Context, projectID uuid.UUID) 
 			&i.UpdatedAt,
 			&i.RisksDecisions,
 			&i.ArchivedBy,
+			&i.Licences,
 		); err != nil {
 			return nil, err
 		}

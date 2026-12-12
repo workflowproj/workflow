@@ -20,6 +20,10 @@ settings, by email: right away, in a daily digest, or not at all.
 to the help centre and are the only kinds customers have. Customers get no in-app notifications,
 and people who work in the project get the normal kinds above instead of *My requests*.
 
+The owner of a [software licence](licences.md#renewal-reminders) is also reminded before it
+renews: a notification in the app and an email of its own, outside the kinds above (it follows
+the **Pause all** switch, not the per-kind choices or the digest, and is not sent to Slack).
+
 Nobody is notified about their own changes. Creating an issue, commenting on it or being
 assigned to it makes you a watcher; anyone can watch or stop watching an issue from its page.
 

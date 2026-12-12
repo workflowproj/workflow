@@ -27,6 +27,7 @@ export function ProjectLayout() {
         { label: "Decisions", to: "/projects/$projectKey/decisions" as const, params },
       ]
     : [];
+  if (project.licences) section.push({ label: "Licences", to: "/projects/$projectKey/licences" as never, params });
   const tabs = programme
     ? [
         // Programmes: the roadmap across their teams, and initiatives instead of a backlog.

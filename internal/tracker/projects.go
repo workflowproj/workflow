@@ -30,6 +30,8 @@ type ProjectInput struct {
 	OpenRoleKey string
 	// RisksDecisions turns the Risks and decisions section on or off; nil follows the template.
 	RisksDecisions *bool
+	// Licences turns the software licence register on; nil leaves it off.
+	Licences *bool
 }
 
 // ProjectWithAccess pairs a project with the caller's permissions in it.
@@ -175,6 +177,11 @@ func (s *Service) CreateProject(ctx context.Context, actor *authz.Actor, in Proj
 				return err
 			}
 		}
+		if in.Licences != nil && *in.Licences {
+			if project, err = setLicences(ctx, q, actor, project, true); err != nil {
+				return err
+			}
+		}
 		if s.AfterCreateProject != nil {
 			if err := s.AfterCreateProject(ctx, tx, q, actor, project); err != nil {
 				return err
@@ -255,6 +262,8 @@ type ProjectPatch struct {
 	LeadID      **uuid.UUID
 	// OpenRoleKey: nil = unchanged, "" = private.
 	OpenRoleKey *string
+	// Licences turns the software licence register on or off (off hides it and keeps the licences).
+	Licences *bool
 	// RisksDecisions turns the Risks and decisions section on (installing what is missing) or off.
 	RisksDecisions *bool
 }
@@ -319,6 +328,11 @@ func (s *Service) UpdateProject(ctx context.Context, actor *authz.Actor, ref str
 		}
 		if in.RisksDecisions != nil {
 			if err := s.setRisksDecisions(ctx, tx, q, actor, p, *in.RisksDecisions); err != nil {
+				return err
+			}
+		}
+		if in.Licences != nil {
+			if _, err := setLicences(ctx, q, actor, p, *in.Licences); err != nil {
 				return err
 			}
 		}
@@ -830,4 +844,18 @@ func absLevel(l int32) int {
 		return int(-l) * 2
 	}
 	return int(l)
+}
+
+// setLicences turns a project's software licence register on or off. Off hides the section and
+// keeps the licences.
+func setLicences(ctx context.Context, q *dbq.Queries, actor *authz.Actor, p dbq.Project, on bool) (dbq.Project, error) {
+	if p.Licences == on {
+		return p, nil
+	}
+	out, err := q.SetProjectLicences(ctx, dbq.SetProjectLicencesParams{ID: p.ID, Licences: on})
+	if err != nil {
+		return p, err
+	}
+	Audit(ctx, q, actor, "project.licences", "project", p.ID.String(), &p.ID, map[string]any{"on": on})
+	return out, nil
 }

@@ -451,6 +451,54 @@ type JiraImportMap struct {
 	UpdatedAt time.Time
 }
 
+type Licence struct {
+	ID             uuid.UUID
+	ProjectID      uuid.UUID
+	Name           string
+	Vendor         string
+	Notes          string
+	OwnerID        *uuid.UUID
+	Status         string
+	Model          string
+	SeatsPurchased *int32
+	SeatsInUse     *int32
+	CostAmount     float64
+	Currency       string
+	CostBasis      string
+	BillingPeriod  string
+	StartDate      *time.Time
+	EndDate        *time.Time
+	RenewalDate    *time.Time
+	AutoRenew      bool
+	NoticeDays     int32
+	CostCentre     string
+	Reference      string
+	ContractUrl    string
+	KeyEnc         string
+	KeyHint        string
+	CreatedBy      *uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type LicenceReminder struct {
+	LicenceID  uuid.UUID
+	DueDate    time.Time
+	DaysBefore int32
+	SentAt     time.Time
+}
+
+type LicenceSeat struct {
+	ID          uuid.UUID
+	LicenceID   uuid.UUID
+	UserID      *uuid.UUID
+	HolderName  string
+	HolderEmail string
+	Note        string
+	AssignedBy  *uuid.UUID
+	AssignedAt  time.Time
+}
+
 type LocalCredential struct {
 	UserID            uuid.UUID
 	PasswordHash      *string
@@ -488,6 +536,7 @@ type Notification struct {
 	CreatedAt     time.Time
 	EmailDelivery *string
 	EmailedAt     *time.Time
+	Link          string
 }
 
 type OauthClient struct {
@@ -568,6 +617,7 @@ type Project struct {
 	UpdatedAt      time.Time
 	RisksDecisions bool
 	ArchivedBy     *uuid.UUID
+	Licences       bool
 }
 
 type ProjectKeyAlias struct {

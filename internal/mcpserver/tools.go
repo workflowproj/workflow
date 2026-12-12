@@ -51,6 +51,7 @@ func (t *tools) register(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{Name: "get_sprint_report", Description: "Progress of a sprint (the active one by default): commitment, completed work, scope added or removed, and the day-by-day burndown.", Annotations: read("Sprint report")}, t.getSprintReport)
 	mcp.AddTool(s, &mcp.Tool{Name: "get_metrics", Description: "Delivery metrics over projects and/or a query: summary (open, created, resolved, overdue, cycle time), breakdown (counts and points by a field), cycle_time, created_resolved, cumulative_flow, or velocity (one project's recent sprints).", Annotations: read("Get metrics")}, t.getMetrics)
 	mcp.AddTool(s, &mcp.Tool{Name: "get_programme", Description: "A programme's roadmap: its initiatives with the team projects' epics under them, progress, forecast dates and flags (late, overdue, unscheduled, blocked by another project), and team epics that belong to no initiative.", Annotations: read("Get programme")}, t.getProgramme)
+	mcp.AddTool(s, &mcp.Tool{Name: "list_licences", Description: "Software licences in the projects you can browse that have the Licences section on: vendor, seats used of purchased, cost, renewal date and owner, with totals per currency (never converted). Licence keys are not available here.", Annotations: read("List licences")}, t.listLicences)
 	mcp.AddTool(s, &mcp.Tool{Name: "find_users", Description: "Find people by name or email (to assign issues or write queries).", Annotations: read("Find users")}, t.findUsers)
 
 	if t.readOnly {
@@ -187,10 +188,87 @@ func (t *tools) getProject(ctx context.Context, _ *mcp.CallToolRequest, in proje
 	if labels, err := as[api.ListProjectLabels200JSONResponse](t.api.ListProjectLabels(ctx, api.ListProjectLabelsRequestObject{ProjectKey: in.Key})); err == nil && len(labels) > 0 {
 		b.WriteString("\nLabels in use: " + strings.Join(labels, ", ") + "\n")
 	}
+	if p.Licences {
+		b.WriteString("\nThe software licence register is on: list_licences reads it.\n")
+	}
 	if p.RisksDecisions {
 		b.WriteString("\nRisks and decisions are on: risks take fields risk_likelihood and risk_impact (1–5; the score and rating follow), " +
 			"risk_response (Avoid, Reduce, Transfer, Accept) and risk_mitigation, and the due date is the review date; decisions take " +
 			"decision_context, decision_options, decision_outcome, decision_consequences and decision_date. Link work to them with mitigates or implements.\n")
+	}
+	return text(b.String()), nil, nil
+}
+
+type licencesIn struct {
+	Projects       string `json:"projects,omitempty" jsonschema:"comma-separated project keys; empty for every project you can browse"`
+	Status         string `json:"status,omitempty" jsonschema:"active, trial, cancelled or expired; empty for all"`
+	RenewingWithin int    `json:"renewingWithin,omitempty" jsonschema:"only licences whose renewal date is within this many days"`
+}
+
+func (t *tools) listLicences(ctx context.Context, _ *mcp.CallToolRequest, in licencesIn) (*mcp.CallToolResult, any, error) {
+	ctx, err := t.ctx(ctx, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	params := api.ListLicencesParams{}
+	if in.Projects != "" {
+		params.Projects = &in.Projects
+	}
+	if in.Status != "" {
+		st := api.LicenceStatus(in.Status)
+		params.Status = &st
+	}
+	if in.RenewingWithin > 0 {
+		params.RenewingWithin = &in.RenewingWithin
+	}
+	res, err := as[api.ListLicences200JSONResponse](t.api.ListLicences(ctx, api.ListLicencesRequestObject{Params: params}))
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(res.Projects) == 0 {
+		return text("None of the projects you can browse has the Licences section on."), nil, nil
+	}
+	if len(res.Items) == 0 {
+		return text("No licences match."), nil, nil
+	}
+	var b strings.Builder
+	for _, l := range res.Items {
+		fmt.Fprintf(&b, "%s — %s", l.ProjectKey, l.Name)
+		if l.Vendor != "" {
+			b.WriteString(" (" + l.Vendor + ")")
+		}
+		fmt.Fprintf(&b, ": %s, %s", l.Status, l.Model)
+		if l.SeatsPurchased != nil {
+			if l.SeatsUsed != nil {
+				fmt.Fprintf(&b, ", %d of %d seats used", *l.SeatsUsed, *l.SeatsPurchased)
+			} else {
+				fmt.Fprintf(&b, ", %d seats", *l.SeatsPurchased)
+			}
+		}
+		if l.YearlyCost > 0 {
+			fmt.Fprintf(&b, ", %s %.2f a year", l.Currency, l.YearlyCost)
+		}
+		if l.OneTimeCost > 0 {
+			fmt.Fprintf(&b, ", %s %.2f one-time", l.Currency, l.OneTimeCost)
+		}
+		if l.RenewalDate != nil {
+			b.WriteString(", renews " + l.RenewalDate.Format("2006-01-02"))
+			if l.NoticeBy != nil {
+				b.WriteString(" (give notice by " + l.NoticeBy.Format("2006-01-02") + ")")
+			}
+		}
+		if l.Owner != nil {
+			b.WriteString(", owner " + l.Owner.DisplayName)
+		}
+		b.WriteString("\n")
+	}
+	fmt.Fprintf(&b, "\n%d licences, %d active or on trial; %d of %d seats used.\n", res.Summary.Licences, res.Summary.Live, res.Summary.SeatsUsed, res.Summary.SeatsPurchased)
+	for _, tot := range res.Summary.Totals {
+		fmt.Fprintf(&b, "%s: %.2f a year (%.2f for unused seats)", tot.Currency, tot.YearlyCost, tot.UnusedYearlyCost)
+		if tot.OneTimeCost > 0 {
+			fmt.Fprintf(&b, ", %.2f one-time", tot.OneTimeCost)
+		}
+		b.WriteString("\n")
 	}
 	return text(b.String()), nil, nil
 }

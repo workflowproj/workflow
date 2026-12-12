@@ -57,6 +57,9 @@ feature gates and no licence keys.
 - **Risks and decisions**: a risk register scored by likelihood × impact with a heat map, and a
   decision log with ADR export, in their own project tabs and out of sprint planning; work links
   to the risks it mitigates and the decisions it implements.
+- **Software licences**: an optional register per project of what software costs, the seats
+  bought and who holds them, contracts, encrypted licence keys and renewal reminders, with a view
+  across projects and totals per currency.
 - **Search**: a JQL-like query language compiled to SQL, with saved and shared filters, bulk
   changes to up to 1,000 results at a time (edit, change status, delete) and CSV export.
 - **Reports and dashboards**: lead and cycle time, burndown and burnup, velocity, cumulative flow
@@ -134,6 +137,7 @@ The reference pages live in [`docs/`](docs/) and are published at
 | [Timelines](docs/timeline.md) | Project, programme and saved timelines: dates, dependencies and sharing |
 | [Search](docs/search.md) | The query language |
 | [Risks and decisions](docs/risks-decisions.md) | The risk register, the decision log, scoring and their links |
+| [Software licences](docs/licences.md) | The licence register: seats, costs per currency, keys, renewal reminders |
 | [Metrics and dashboards](docs/metrics.md) | Issue timing, sprint reports, flow metrics, dashboards |
 | [Time tracking](docs/time-tracking.md) | Estimates, logging work, the hours burndown and the timesheet |
 | [Service desk](docs/service-desk.md) | Help centre, customers, request types, queues, SLAs, approvals and email to the desk |

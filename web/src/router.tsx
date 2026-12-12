@@ -196,6 +196,13 @@ const risksRoute = createRoute({
   validateSearch: (s: Record<string, unknown>): RisksSearch => ({ cell: str(s.cell), status: s.status === "closed" || s.status === "all" ? s.status : undefined, issue: str(s.issue) }),
   component: lazyRouteComponent(() => import("@/pages/project/RisksPage"), "RisksPage"),
 });
+// The software licence register, when the project keeps one.
+const projectLicencesRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: "/licences",
+  validateSearch: (s: Record<string, unknown>): { licence?: string } => ({ licence: str(s.licence) }),
+  component: lazyRouteComponent(() => import("@/pages/project/LicencesPage"), "LicencesPage"),
+});
 const decisionsRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: "/decisions",
@@ -263,6 +270,23 @@ const dashboardRoute = createRoute({
   validateSearch: (s: Record<string, unknown>): DashboardSearch => ({ edit: s.edit === true || s.edit === "true" || s.edit === "1" ? true : undefined, issue: str(s.issue) }),
   component: lazyRouteComponent(() => import("@/pages/DashboardPage"), "DashboardPage"),
 });
+export type LicencesSearch = { q?: string; project?: string; status?: string; model?: string; vendor?: string; renewing?: boolean; mine?: boolean; group?: "project" | "vendor"; licence?: string };
+const licencesRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/licences",
+  validateSearch: (s: Record<string, unknown>): LicencesSearch => ({
+    q: str(s.q),
+    project: str(s.project),
+    status: str(s.status),
+    model: str(s.model),
+    vendor: str(s.vendor),
+    renewing: s.renewing === true || s.renewing === "true" ? true : undefined,
+    mine: s.mine === true || s.mine === "true" ? true : undefined,
+    group: s.group === "project" || s.group === "vendor" ? s.group : undefined,
+    licence: str(s.licence),
+  }),
+  component: lazyRouteComponent(() => import("@/pages/LicencesPage"), "LicencesPage"),
+});
 const browseRoute = createRoute({ getParentRoute: () => appRoute, path: "/browse/$issueKey", component: IssuePage });
 const notificationsRoute = createRoute({ getParentRoute: () => appRoute, path: "/notifications", component: lazyRouteComponent(() => import("@/pages/me/NotificationsPage"), "NotificationsPage") });
 const profileRoute = createRoute({ getParentRoute: () => appRoute, path: "/profile", component: lazyRouteComponent(() => import("@/pages/me/ProfilePage"), "ProfilePage") });
@@ -314,6 +338,7 @@ export const routeTree = rootRoute.addChildren([
       releaseRoute,
       risksRoute,
       decisionsRoute,
+      projectLicencesRoute,
       reportsRoute,
       roadmapRoute,
       dependenciesRoute,
@@ -339,6 +364,7 @@ export const routeTree = rootRoute.addChildren([
     searchRoute,
     timelineRoute,
     timesheetRoute,
+    licencesRoute,
     dashboardsRoute,
     dashboardRoute,
     browseRoute,

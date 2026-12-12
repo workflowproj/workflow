@@ -92,7 +92,7 @@ func (q *Queries) AddProjectMember(ctx context.Context, arg AddProjectMemberPara
 const archiveProject = `-- name: ArchiveProject :one
 UPDATE projects SET archived_at = now(), archived_by = $1, updated_at = now()
 WHERE id = $2 AND archived_at IS NULL
-RETURNING id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by
+RETURNING id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by, licences
 `
 
 type ArchiveProjectParams struct {
@@ -117,6 +117,7 @@ func (q *Queries) ArchiveProject(ctx context.Context, arg ArchiveProjectParams) 
 		&i.UpdatedAt,
 		&i.RisksDecisions,
 		&i.ArchivedBy,
+		&i.Licences,
 	)
 	return i, err
 }
@@ -227,7 +228,7 @@ func (q *Queries) CreateIssueType(ctx context.Context, arg CreateIssueTypeParams
 const createProject = `-- name: CreateProject :one
 INSERT INTO projects (key, name, description, lead_id, template, open_role_id)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by
+RETURNING id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by, licences
 `
 
 type CreateProjectParams struct {
@@ -263,6 +264,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.UpdatedAt,
 		&i.RisksDecisions,
 		&i.ArchivedBy,
+		&i.Licences,
 	)
 	return i, err
 }
@@ -558,7 +560,7 @@ func (q *Queries) GetIssueTypesByIDs(ctx context.Context, ids []uuid.UUID) ([]Is
 }
 
 const getProject = `-- name: GetProject :one
-SELECT id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by FROM projects WHERE id = $1
+SELECT id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by, licences FROM projects WHERE id = $1
 `
 
 func (q *Queries) GetProject(ctx context.Context, id uuid.UUID) (Project, error) {
@@ -578,12 +580,13 @@ func (q *Queries) GetProject(ctx context.Context, id uuid.UUID) (Project, error)
 		&i.UpdatedAt,
 		&i.RisksDecisions,
 		&i.ArchivedBy,
+		&i.Licences,
 	)
 	return i, err
 }
 
 const getProjectByAlias = `-- name: GetProjectByAlias :one
-SELECT p.id, p.key, p.name, p.description, p.lead_id, p.template, p.open_role_id, p.issue_counter, p.archived_at, p.created_at, p.updated_at, p.risks_decisions, p.archived_by FROM projects p JOIN project_key_aliases a ON a.project_id = p.id WHERE a.key = upper($1::text)
+SELECT p.id, p.key, p.name, p.description, p.lead_id, p.template, p.open_role_id, p.issue_counter, p.archived_at, p.created_at, p.updated_at, p.risks_decisions, p.archived_by, p.licences FROM projects p JOIN project_key_aliases a ON a.project_id = p.id WHERE a.key = upper($1::text)
 `
 
 func (q *Queries) GetProjectByAlias(ctx context.Context, key string) (Project, error) {
@@ -603,12 +606,13 @@ func (q *Queries) GetProjectByAlias(ctx context.Context, key string) (Project, e
 		&i.UpdatedAt,
 		&i.RisksDecisions,
 		&i.ArchivedBy,
+		&i.Licences,
 	)
 	return i, err
 }
 
 const getProjectByKey = `-- name: GetProjectByKey :one
-SELECT id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by FROM projects WHERE key = upper($1::text)
+SELECT id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by, licences FROM projects WHERE key = upper($1::text)
 `
 
 func (q *Queries) GetProjectByKey(ctx context.Context, key string) (Project, error) {
@@ -628,6 +632,7 @@ func (q *Queries) GetProjectByKey(ctx context.Context, key string) (Project, err
 		&i.UpdatedAt,
 		&i.RisksDecisions,
 		&i.ArchivedBy,
+		&i.Licences,
 	)
 	return i, err
 }
@@ -914,7 +919,7 @@ func (q *Queries) ListAllWorkflows(ctx context.Context) ([]Workflow, error) {
 }
 
 const listArchivedProjects = `-- name: ListArchivedProjects :many
-SELECT id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by FROM projects WHERE archived_at IS NOT NULL ORDER BY name
+SELECT id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by, licences FROM projects WHERE archived_at IS NOT NULL ORDER BY name
 `
 
 func (q *Queries) ListArchivedProjects(ctx context.Context) ([]Project, error) {
@@ -940,6 +945,7 @@ func (q *Queries) ListArchivedProjects(ctx context.Context) ([]Project, error) {
 			&i.UpdatedAt,
 			&i.RisksDecisions,
 			&i.ArchivedBy,
+			&i.Licences,
 		); err != nil {
 			return nil, err
 		}
@@ -1104,7 +1110,7 @@ func (q *Queries) ListProjectMembers(ctx context.Context, projectID uuid.UUID) (
 }
 
 const listProjects = `-- name: ListProjects :many
-SELECT id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by FROM projects WHERE archived_at IS NULL ORDER BY name
+SELECT id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by, licences FROM projects WHERE archived_at IS NULL ORDER BY name
 `
 
 func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
@@ -1130,6 +1136,7 @@ func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 			&i.UpdatedAt,
 			&i.RisksDecisions,
 			&i.ArchivedBy,
+			&i.Licences,
 		); err != nil {
 			return nil, err
 		}
@@ -1142,7 +1149,7 @@ func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 }
 
 const listProjectsByIDs = `-- name: ListProjectsByIDs :many
-SELECT id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by FROM projects WHERE id = ANY($1::uuid[])
+SELECT id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by, licences FROM projects WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) ListProjectsByIDs(ctx context.Context, ids []uuid.UUID) ([]Project, error) {
@@ -1168,6 +1175,7 @@ func (q *Queries) ListProjectsByIDs(ctx context.Context, ids []uuid.UUID) ([]Pro
 			&i.UpdatedAt,
 			&i.RisksDecisions,
 			&i.ArchivedBy,
+			&i.Licences,
 		); err != nil {
 			return nil, err
 		}
@@ -1429,7 +1437,7 @@ func (q *Queries) RepinIssue(ctx context.Context, arg RepinIssueParams) error {
 const restoreProject = `-- name: RestoreProject :one
 UPDATE projects SET archived_at = NULL, archived_by = NULL, updated_at = now()
 WHERE id = $1
-RETURNING id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by
+RETURNING id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by, licences
 `
 
 func (q *Queries) RestoreProject(ctx context.Context, id uuid.UUID) (Project, error) {
@@ -1449,6 +1457,7 @@ func (q *Queries) RestoreProject(ctx context.Context, id uuid.UUID) (Project, er
 		&i.UpdatedAt,
 		&i.RisksDecisions,
 		&i.ArchivedBy,
+		&i.Licences,
 	)
 	return i, err
 }
@@ -1468,7 +1477,7 @@ func (q *Queries) SetProjectCounter(ctx context.Context, arg SetProjectCounterPa
 }
 
 const setProjectRisksDecisions = `-- name: SetProjectRisksDecisions :one
-UPDATE projects SET risks_decisions = $1, updated_at = now() WHERE id = $2 RETURNING id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by
+UPDATE projects SET risks_decisions = $1, updated_at = now() WHERE id = $2 RETURNING id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by, licences
 `
 
 type SetProjectRisksDecisionsParams struct {
@@ -1493,6 +1502,7 @@ func (q *Queries) SetProjectRisksDecisions(ctx context.Context, arg SetProjectRi
 		&i.UpdatedAt,
 		&i.RisksDecisions,
 		&i.ArchivedBy,
+		&i.Licences,
 	)
 	return i, err
 }
@@ -1603,7 +1613,7 @@ const updateProject = `-- name: UpdateProject :one
 UPDATE projects SET key = $1, name = $2, description = $3, lead_id = $4,
     open_role_id = $5, updated_at = now()
 WHERE id = $6
-RETURNING id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by
+RETURNING id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by, licences
 `
 
 type UpdateProjectParams struct {
@@ -1639,6 +1649,7 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (P
 		&i.UpdatedAt,
 		&i.RisksDecisions,
 		&i.ArchivedBy,
+		&i.Licences,
 	)
 	return i, err
 }

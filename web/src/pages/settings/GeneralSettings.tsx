@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, ArchiveRestore, Globe, Lock, Scale, ShieldAlert, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Globe, KeySquare, Lock, Scale, ShieldAlert, Trash2 } from "lucide-react";
 import { api, ApiError, unwrap, type Schemas } from "@/api/client";
 import { useProject } from "@/api/queries";
 import type { User } from "@/api/types";
@@ -237,6 +237,7 @@ function GeneralForm({ project }: { project: Project }) {
       </form>
 
       <RisksDecisionsSection project={project} />
+      <LicencesSection project={project} />
 
       <SettingsSection title={<span className="text-danger">Danger zone</span>} className="border-danger/30">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-4">
@@ -261,6 +262,43 @@ function GeneralForm({ project }: { project: Project }) {
       <ArchiveProjectDialog open={archiving} onClose={() => setArchiving(false)} project={project} />
       <DeleteProjectDialog open={deleting} onClose={() => setDeleting(false)} project={project} />
     </div>
+  );
+}
+
+/**
+ * LicencesSection turns the project's software licence register on or off. Turning it off hides
+ * the tab and keeps the licences.
+ */
+function LicencesSection({ project }: { project: Project }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const toggle = useMutation({
+    mutationFn: (on: boolean) => unwrap(api.PATCH("/projects/{projectKey}", { params: { path: { projectKey: project.key } }, body: { licences: on } })),
+    onSuccess: (p) => {
+      qc.setQueryData(["project", p.key], p);
+      for (const k of [["projects"], ["licences"]]) qc.invalidateQueries({ queryKey: k });
+      toast.success(p.licences ? "Licences are on: see the Licences tab" : "Licences are off; the register is kept");
+    },
+  });
+  return (
+    <SettingsSection
+      title="Licences"
+      description="A register of the software this project pays for: seats, costs, contracts and renewals."
+      actions={<Switch label="Licences" hideLabel checked={project.licences} disabled={toggle.isPending} onChange={(on) => toggle.mutate(on)} />}
+    >
+      <div className="flex flex-col gap-3 p-4 text-[13px] text-muted">
+        <p className="flex gap-2.5">
+          <KeySquare aria-hidden className="mt-0.5 size-4 shrink-0 text-accent" />
+          <span>
+            Everyone who can see the project sees its licences and what they cost, here and on the Licences page across projects. Adding and changing them, assigning seats and
+            seeing licence keys takes the <span className="font-medium text-ink">Manage software licences</span> permission, which project administrators have. Owners are reminded
+            60, 30 and 7 days before a renewal.
+          </span>
+        </p>
+        <p>{project.licences ? "Turning this off hides the tab; the licences are kept." : "Turning this on adds a Licences tab to the project."}</p>
+        {toggle.error && <ErrorBox error={toggle.error} />}
+      </div>
+    </SettingsSection>
   );
 }
 
