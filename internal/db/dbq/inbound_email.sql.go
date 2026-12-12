@@ -149,7 +149,7 @@ func (q *Queries) GetMailboxStatus(ctx context.Context) (InboundMailboxStatus, e
 }
 
 const getServiceDeskByEmail = `-- name: GetServiceDeskByEmail :one
-SELECT project_id, portal_name, portal_description, portal_access, self_signup, created_at, updated_at, email_address, email_request_type_id, email_senders, requester_term FROM service_desks WHERE lower(email_address) = lower($1::text)
+SELECT project_id, portal_name, portal_description, portal_access, self_signup, created_at, updated_at, email_address, email_request_type_id, email_senders, requester_term, portal_heading FROM service_desks WHERE lower(email_address) = lower($1::text)
 `
 
 func (q *Queries) GetServiceDeskByEmail(ctx context.Context, address string) (ServiceDesk, error) {
@@ -167,6 +167,7 @@ func (q *Queries) GetServiceDeskByEmail(ctx context.Context, address string) (Se
 		&i.EmailRequestTypeID,
 		&i.EmailSenders,
 		&i.RequesterTerm,
+		&i.PortalHeading,
 	)
 	return i, err
 }
@@ -324,7 +325,7 @@ const updateServiceDeskEmail = `-- name: UpdateServiceDeskEmail :one
 UPDATE service_desks SET email_address = $1, email_request_type_id = $2,
     email_senders = $3, updated_at = now()
 WHERE project_id = $4
-RETURNING project_id, portal_name, portal_description, portal_access, self_signup, created_at, updated_at, email_address, email_request_type_id, email_senders, requester_term
+RETURNING project_id, portal_name, portal_description, portal_access, self_signup, created_at, updated_at, email_address, email_request_type_id, email_senders, requester_term, portal_heading
 `
 
 type UpdateServiceDeskEmailParams struct {
@@ -354,6 +355,7 @@ func (q *Queries) UpdateServiceDeskEmail(ctx context.Context, arg UpdateServiceD
 		&i.EmailRequestTypeID,
 		&i.EmailSenders,
 		&i.RequesterTerm,
+		&i.PortalHeading,
 	)
 	return i, err
 }

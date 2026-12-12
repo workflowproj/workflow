@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { BrandMark } from "@/features/branding/Brand";
+import { useBrand } from "@/features/branding/api";
 import { getRouteApi } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { BookOpen, CircleAlert, FolderKanban, Laptop, Link2, PencilLine, ShieldCheck } from "lucide-react";
+import { BookOpen, CircleAlert, Laptop, Link2, PencilLine, ShieldCheck } from "lucide-react";
 import { api, ApiError, errorMessage, unwrap, type Schemas } from "@/api/client";
 import { useMe } from "@/api/queries";
 import { Button, PageSpinner, Spinner } from "@/components/ui";
@@ -35,32 +37,33 @@ function Frame({ children }: { children: ReactNode }) {
   );
 }
 
-function WorkflowMark({ size = 44 }: { size?: number }) {
-  return (
-    <span style={{ width: size, height: size }} className="flex shrink-0 items-center justify-center rounded-xl bg-accent text-accent-ink shadow-sm">
-      <FolderKanban className="size-[55%]" />
-    </span>
-  );
+/** ProductName is what the organisation calls the product. */
+function ProductName() {
+  return <>{useBrand().productName}</>;
 }
 
-const pageErrors: Record<string, { title: string; body: string }> = {
+function WorkflowMark({ size = 44 }: { size?: number }) {
+  return <BrandMark size={size} className="rounded-xl shadow-sm" />;
+}
+
+const pageErrors = (name: string): Record<string, { title: string; body: string }> => ({
   invalid_client: {
-    title: "Workflow doesn't know this app",
-    body: "The app that sent you here isn't registered with Workflow, or its registration has expired. Go back to the app and connect again.",
+    title: `${name} doesn't know this app`,
+    body: `The app that sent you here isn't registered with ${name}, or its registration has expired. Go back to the app and connect again.`,
   },
   invalid_client_metadata: {
     title: "Couldn't check this app",
-    body: "Workflow couldn't load or accept the app's published details (its client metadata document), so it can't show you who is asking. Try again later, or contact the app's developer.",
+    body: `${name} couldn't load or accept the app's published details (its client metadata document), so it can't show you who is asking. Try again later, or contact the app's developer.`,
   },
   invalid_redirect_uri: {
     title: "This request was stopped",
-    body: "The app asked Workflow to send you to an address it hasn't registered. To protect your account, Workflow didn't send you anywhere. Go back to the app and connect again.",
+    body: `The app asked ${name} to send you to an address it hasn't registered. To protect your account, ${name} didn't send you anywhere. Go back to the app and connect again.`,
   },
   invalid_request: {
     title: "This request isn't valid",
     body: "The connection request from the app was incomplete or malformed. Go back to the app and connect again.",
   },
-};
+});
 
 function ErrorCard({ title, body }: { title: string; body: ReactNode }) {
   return (
@@ -78,7 +81,9 @@ function ErrorCard({ title, body }: { title: string; body: ReactNode }) {
         </div>
         <div className="mt-5 flex justify-end">
           <a href="/projects">
-            <Button>Go to Workflow</Button>
+            <Button>
+              Go to <ProductName />
+            </Button>
           </a>
         </div>
       </div>
@@ -89,8 +94,9 @@ function ErrorCard({ title, body }: { title: string; body: ReactNode }) {
 /** ConsentErrorPage explains why an app could not be connected (/oauth/consent?error=…). */
 export function ConsentErrorPage() {
   const { error } = errorRoute.useSearch();
-  const known = error ? pageErrors[error] : undefined;
-  if (!known) return <ErrorCard title="Nothing to approve" body="This page is where Workflow asks you before an app connects. Start connecting from the app itself." />;
+  const name = useBrand().productName;
+  const known = error ? pageErrors(name)[error] : undefined;
+  if (!known) return <ErrorCard title="Nothing to approve" body={`This page is where ${name} asks you before an app connects. Start connecting from the app itself.`} />;
   return <ErrorCard title={known.title} body={known.body} />;
 }
 
@@ -185,8 +191,8 @@ function ConsentForm({ consent, onDecide, error }: { consent: Consent; onDecide:
           <WorkflowMark />
         </div>
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Connect {app.name} to Workflow</h1>
-          <p className="mt-1 text-sm text-muted">{app.name} wants to work in Workflow as you.</p>
+          <h1 className="text-xl font-semibold tracking-tight">Connect {app.name} to <ProductName /></h1>
+          <p className="mt-1 text-sm text-muted">{app.name} wants to work in <ProductName /> as you.</p>
         </div>
       </div>
 
@@ -212,7 +218,7 @@ function ConsentForm({ consent, onDecide, error }: { consent: Consent; onDecide:
 
         <div role="group" aria-labelledby="consent-access" className="px-5 pt-4 pb-1">
           <p id="consent-access" className="mb-2 text-sm font-medium">
-            Workflow will let {app.name}:
+            <ProductName /> will let {app.name}:
           </p>
           <div className="flex flex-col gap-2">
             <ScopeOption

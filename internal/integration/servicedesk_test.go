@@ -109,12 +109,18 @@ func (e *Env) mailText(addr string) string {
 
 func (c *Client) upload(path, filename, content string) Response {
 	c.e.t.Helper()
+	return c.uploadWith("POST", path, filename, content)
+}
+
+// uploadWith sends a file as a multipart upload with the given method.
+func (c *Client) uploadWith(method, path, filename, content string) Response {
+	c.e.t.Helper()
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
 	part, _ := w.CreateFormFile("file", filename)
 	_, _ = part.Write([]byte(content))
 	_ = w.Close()
-	return c.do("POST", path, buf.Bytes(), "Content-Type", w.FormDataContentType())
+	return c.do(method, path, buf.Bytes(), "Content-Type", w.FormDataContentType())
 }
 
 // ---------------------------------------------------------------------------

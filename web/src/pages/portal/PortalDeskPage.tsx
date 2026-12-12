@@ -1,4 +1,5 @@
 import { getRouteApi, Link } from "@tanstack/react-router";
+import { BrandScope } from "@/features/branding/Brand";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Megaphone, ShieldCheck } from "lucide-react";
 import { EmptyState, PageSpinner } from "@/components/ui";
@@ -28,10 +29,21 @@ export function PortalDeskPage() {
   if (error || !desk) return <ErrorBox error={error ?? new Error("Help desk not found")} />;
   const groups = groupTypes(desk.requestTypes);
   return (
-    <div>
+    <BrandScope color={desk.color}>
       <Crumbs items={[{ label: "Help centre", to: "/portal" }, { label: desk.name }]} />
-      <h1 className="text-2xl font-semibold tracking-tight">{desk.name}</h1>
-      {desk.description && <p className="mt-1.5 max-w-2xl text-sm text-muted">{desk.description}</p>}
+      {desk.heading || desk.logoUrl || desk.color ? (
+        // A desk with a look of its own opens with a banner in its colour.
+        <div className="flex items-center gap-4 rounded-xl bg-accent px-5 py-6 text-accent-ink sm:px-7">
+          {desk.logoUrl && <img alt="" src={desk.logoUrl} className="size-14 shrink-0 rounded-lg bg-white object-contain p-1.5" />}
+          <div className="min-w-0">
+            {desk.heading && desk.heading !== desk.name && <p className="text-[13px] font-medium">{desk.name}</p>}
+            <h1 className="text-2xl font-semibold tracking-tight">{desk.heading || desk.name}</h1>
+          </div>
+        </div>
+      ) : (
+        <h1 className="text-2xl font-semibold tracking-tight">{desk.name}</h1>
+      )}
+      {desk.description && <p className="mt-3 max-w-2xl text-sm text-muted">{desk.description}</p>}
       {desk.whatsNew && (
         <Link
           to="/portal/$projectKey/whats-new"
@@ -77,6 +89,6 @@ export function PortalDeskPage() {
           </ul>
         </section>
       ))}
-    </div>
+    </BrandScope>
   );
 }

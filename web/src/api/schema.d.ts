@@ -21,6 +21,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/branding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The organisation's product name, logo, colour and sign-in message (readable signed out) */
+        get: operations["getBranding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logos/{logoId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A logo image (each upload has its own address, so it can be cached) */
+        get: operations["getLogo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/branding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change the product name, colour or sign-in message (organisation admins) */
+        patch: operations["adminUpdateBranding"];
+        trace?: never;
+    };
+    "/admin/branding/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the organisation's logo (PNG, JPEG, GIF or WebP, at most 512 KB) */
+        put: operations["adminUploadBrandLogo"];
+        post?: never;
+        /** Go back to the default logo */
+        delete: operations["adminDeleteBrandLogo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/dev-login": {
         parameters: {
             query?: never;
@@ -1364,6 +1433,24 @@ export interface paths {
         put?: never;
         post: operations["addProjectMember"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectKey}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the project's logo (PNG, JPEG, GIF or WebP, at most 512 KB; project admins) */
+        put: operations["uploadProjectLogo"];
+        post?: never;
+        /** Go back to the project's lettered tile */
+        delete: operations["deleteProjectLogo"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3711,6 +3798,24 @@ export interface components {
          * @enum {string}
          */
         TokenScope: "read" | "write" | "admin";
+        /** @description A colour as #rrggbb. Where it would be hard to read it is darkened (or, in dark mode, lightened) just enough when used. */
+        BrandColor: string;
+        Branding: {
+            /** @description The product's name as the organisation calls it ("Workflow" unless changed) */
+            productName: string;
+            color?: components["schemas"]["BrandColor"];
+            /** @description The logo's address; absent for the default mark */
+            logoUrl?: string;
+            /** @description Shown on the sign-in page ("" for none) */
+            loginMessage: string;
+        };
+        BrandingPatch: {
+            /** @description Empty goes back to "Workflow" */
+            productName?: string;
+            /** @description Empty goes back to the default colour */
+            color?: components["schemas"]["BrandColor"];
+            loginMessage?: string;
+        };
         AuthProviders: {
             providers: components["schemas"]["AuthProvider"][];
             devLogin: boolean;
@@ -4022,6 +4127,10 @@ export interface components {
             risksDecisions: boolean;
             /** @description The Licences section is on (software licence register) */
             licences: boolean;
+            /** @description The project's colour; absent when its tile uses a colour chosen from its key */
+            color?: components["schemas"]["BrandColor"];
+            /** @description The project's logo; absent when it shows its lettered tile */
+            logoUrl?: string;
             /** Format: date-time */
             createdAt: string;
             /** @description The caller's permissions in effect (only project.browse while the project is archived) */
@@ -4071,6 +4180,8 @@ export interface components {
             risksDecisions?: boolean;
             /** @description Turn the Licences section on or off; off hides it and keeps the licences */
             licences?: boolean;
+            /** @description The project's colour (its tile, and its help centre and emails if it is a service desk); empty for the default */
+            color?: components["schemas"]["BrandColor"];
         };
         ProjectMember: {
             /** Format: uuid */
@@ -6679,6 +6790,8 @@ export interface components {
         DeskStarter: "it" | "hr" | "general";
         ServiceDesk: {
             projectKey: string;
+            /** @description The banner heading of the desk's help centre page ("" shows the desk's name) */
+            portalHeading: string;
             requesterTerm: components["schemas"]["RequesterTerm"];
             portalName: string;
             portalDescription: string;
@@ -6714,6 +6827,7 @@ export interface components {
         EmailSenders: "customers" | "anyone";
         ServiceDeskPatch: {
             portalName?: string;
+            portalHeading?: string;
             portalDescription?: string;
             portalAccess?: components["schemas"]["PortalAccess"];
             selfSignup?: boolean;
@@ -7012,12 +7126,20 @@ export interface components {
         PortalDeskRef: {
             projectKey: string;
             name: string;
+            /** @description The desk's project colour */
+            color?: components["schemas"]["BrandColor"];
+            /** @description The desk's project logo */
+            logoUrl?: string;
         };
         PortalDesk: {
             projectKey: string;
             name: string;
             description: string;
             requestTypeCount: number;
+            /** @description The desk's project colour */
+            color?: components["schemas"]["BrandColor"];
+            /** @description The desk's project logo */
+            logoUrl?: string;
         };
         PortalFormField: {
             key: string;
@@ -7043,6 +7165,12 @@ export interface components {
             projectKey: string;
             name: string;
             description: string;
+            /** @description The banner heading */
+            heading?: string;
+            /** @description The desk's project colour */
+            color?: components["schemas"]["BrandColor"];
+            /** @description The desk's project logo */
+            logoUrl?: string;
             requestTypes: components["schemas"]["PortalRequestType"][];
             /** @description The desk's What's new page has release notes */
             whatsNew: boolean;
@@ -7136,6 +7264,11 @@ export interface components {
             projectKey: string;
             name: string;
             description: string;
+            heading?: string;
+            /** @description The desk's project colour */
+            color?: components["schemas"]["BrandColor"];
+            /** @description The desk's project logo */
+            logoUrl?: string;
         };
         PortalSignup: {
             email: string;
@@ -7214,6 +7347,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthProviders"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getBranding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Branding */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branding"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                logoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminUpdateBranding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrandingPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branding"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminUploadBrandLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branding"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminDeleteBrandLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branding"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -9592,6 +9844,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectMember"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    uploadProjectLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project key (or id) */
+                projectKey: components["parameters"]["ProjectKey"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteProjectLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project key (or id) */
+                projectKey: components["parameters"]["ProjectKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
                 };
             };
             default: components["responses"]["Problem"];

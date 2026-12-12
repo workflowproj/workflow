@@ -217,6 +217,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, pool *pgxpoo
 
 	a.OAuth = oauth.New(cfg, pool, dbq.New(pool), box, a.Auth, a.Tracker, log.With("module", "oauth"))
 	a.Local = local.New(pool, cfg, box, enq, log.With("module", "local-accounts"))
+	a.Local.Branding = a.Notify.Branding
 	a.ServiceDesk.Local = a.Local
 	a.Server = &httpapi.Server{
 		Cfg: cfg, Log: log.With("module", "http"), Pool: pool, Q: dbq.New(pool), Tracker: a.Tracker, Auth: a.Auth, Prov: a.Prov,

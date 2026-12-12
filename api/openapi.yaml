@@ -22,6 +22,7 @@ tags:
   - name: me
   - name: users
   - name: admin
+  - name: branding
   - name: projects
   - name: workflows
   - name: boards
@@ -58,6 +59,85 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthProviders' }
+        default: { $ref: '#/components/responses/Problem' }
+  /branding:
+    get:
+      operationId: getBranding
+      tags: [branding]
+      security: []
+      summary: The organisation's product name, logo, colour and sign-in message (readable signed out)
+      responses:
+        "200":
+          description: Branding
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Branding' }
+        default: { $ref: '#/components/responses/Problem' }
+  /logos/{logoId}:
+    get:
+      operationId: getLogo
+      tags: [branding]
+      security: []
+      summary: A logo image (each upload has its own address, so it can be cached)
+      parameters:
+        - { name: logoId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The image
+          headers:
+            Cache-Control: { schema: { type: string } }
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/branding:
+    patch:
+      operationId: adminUpdateBranding
+      tags: [admin, branding]
+      summary: Change the product name, colour or sign-in message (organisation admins)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BrandingPatch' }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Branding' }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/branding/logo:
+    put:
+      operationId: adminUploadBrandLogo
+      tags: [admin, branding]
+      summary: Set the organisation's logo (PNG, JPEG, GIF or WebP, at most 512 KB)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Branding' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: adminDeleteBrandLogo
+      tags: [admin, branding]
+      summary: Go back to the default logo
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Branding' }
         default: { $ref: '#/components/responses/Problem' }
   /auth/dev-login:
     post:
@@ -1567,6 +1647,40 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ProjectMember' }
+        default: { $ref: '#/components/responses/Problem' }
+  /projects/{projectKey}/logo:
+    put:
+      operationId: uploadProjectLogo
+      tags: [projects, branding]
+      summary: Set the project's logo (PNG, JPEG, GIF or WebP, at most 512 KB; project admins)
+      parameters: [{ $ref: '#/components/parameters/ProjectKey' }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Project' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteProjectLogo
+      tags: [projects, branding]
+      summary: Go back to the project's lettered tile
+      parameters: [{ $ref: '#/components/parameters/ProjectKey' }]
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Project' }
         default: { $ref: '#/components/responses/Problem' }
   /projects/{projectKey}/members/{memberId}:
     patch:
@@ -4533,6 +4647,24 @@ components:
       enum: [read, write, admin]
       description: read = GET only; write = all project and issue operations; admin = organisation administration (if the owner is an admin).
 
+    BrandColor:
+      type: string
+      pattern: '^(#[0-9a-fA-F]{6})?$'
+      description: 'A colour as #rrggbb. Where it would be hard to read it is darkened (or, in dark mode, lightened) just enough when used.'
+    Branding:
+      type: object
+      required: [productName, loginMessage]
+      properties:
+        productName: { type: string, description: 'The product''s name as the organisation calls it ("Workflow" unless changed)' }
+        color: { $ref: '#/components/schemas/BrandColor' }
+        logoUrl: { type: string, description: The logo's address; absent for the default mark }
+        loginMessage: { type: string, description: Shown on the sign-in page ("" for none) }
+    BrandingPatch:
+      type: object
+      properties:
+        productName: { type: string, maxLength: 40, description: 'Empty goes back to "Workflow"' }
+        color: { allOf: [{ $ref: '#/components/schemas/BrandColor' }], description: Empty goes back to the default colour }
+        loginMessage: { type: string, maxLength: 500 }
     AuthProviders:
       type: object
       required: [providers, devLogin, localLogin, emailDelivery]
@@ -4865,6 +4997,8 @@ components:
         keyAliases: { type: array, items: { type: string } }
         risksDecisions: { type: boolean, description: The Risks and decisions section is on (risk register and decision log) }
         licences: { type: boolean, description: The Licences section is on (software licence register) }
+        color: { allOf: [{ $ref: '#/components/schemas/BrandColor' }], description: The project's colour; absent when its tile uses a colour chosen from its key }
+        logoUrl: { type: string, description: The project's logo; absent when it shows its lettered tile }
         createdAt: { type: string, format: date-time }
         myPermissions:
           type: array
@@ -4902,6 +5036,7 @@ components:
             On installs the Risk and Decision issue types, their workflows and fields (again if
             anything is missing) and shows the section; off hides it and keeps the issues.
         licences: { type: boolean, description: Turn the Licences section on or off; off hides it and keeps the licences }
+        color: { allOf: [{ $ref: '#/components/schemas/BrandColor' }], description: 'The project''s colour (its tile, and its help centre and emails if it is a service desk); empty for the default' }
     ProjectMember:
       type: object
       required: [id, role]
@@ -7333,9 +7468,10 @@ components:
       description: 'The starting content of a new service desk: issue types, request types, queues and wording for an IT, HR or general team'
     ServiceDesk:
       type: object
-      required: [projectKey, portalName, portalDescription, portalAccess, selfSignup, portalUrl, customerCount, openProject, releaseNotesProjects, email, requesterTerm]
+      required: [projectKey, portalName, portalHeading, portalDescription, portalAccess, selfSignup, portalUrl, customerCount, openProject, releaseNotesProjects, email, requesterTerm]
       properties:
         projectKey: { type: string }
+        portalHeading: { type: string, description: 'The banner heading of the desk''s help centre page ("" shows the desk''s name)' }
         requesterTerm: { $ref: '#/components/schemas/RequesterTerm' }
         portalName: { type: string }
         portalDescription: { type: string }
@@ -7368,6 +7504,7 @@ components:
       type: object
       properties:
         portalName: { type: string, minLength: 1, maxLength: 100 }
+        portalHeading: { type: string, maxLength: 120 }
         portalDescription: { type: string, maxLength: 2000 }
         portalAccess: { $ref: '#/components/schemas/PortalAccess' }
         selfSignup: { type: boolean }
@@ -7644,6 +7781,8 @@ components:
       properties:
         projectKey: { type: string }
         name: { type: string }
+        color: { allOf: [{ $ref: '#/components/schemas/BrandColor' }], description: The desk's project colour, if it has one }
+        logoUrl: { type: string, description: The desk's project logo, if it has one }
     PortalDesk:
       type: object
       required: [projectKey, name, description, requestTypeCount]
@@ -7652,6 +7791,8 @@ components:
         name: { type: string }
         description: { type: string }
         requestTypeCount: { type: integer }
+        color: { allOf: [{ $ref: '#/components/schemas/BrandColor' }], description: The desk's project colour, if it has one }
+        logoUrl: { type: string, description: The desk's project logo, if it has one }
     PortalFormField:
       type: object
       required: [key, label, type, required]
@@ -7681,6 +7822,9 @@ components:
         projectKey: { type: string }
         name: { type: string }
         description: { type: string }
+        heading: { type: string, description: The banner heading, when the desk has one }
+        color: { allOf: [{ $ref: '#/components/schemas/BrandColor' }], description: The desk's project colour, if it has one }
+        logoUrl: { type: string, description: The desk's project logo, if it has one }
         requestTypes: { type: array, items: { $ref: '#/components/schemas/PortalRequestType' } }
         whatsNew: { type: boolean, description: 'The desk''s What''s new page has release notes' }
     PortalReleaseNote:
@@ -7771,6 +7915,9 @@ components:
         projectKey: { type: string }
         name: { type: string }
         description: { type: string }
+        heading: { type: string }
+        color: { allOf: [{ $ref: '#/components/schemas/BrandColor' }], description: The desk's project colour, if it has one }
+        logoUrl: { type: string, description: The desk's project logo, if it has one }
     PortalSignup:
       type: object
       required: [email, displayName]

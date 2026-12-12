@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/workflowproj/workflow/internal/branding"
 	"log/slog"
 	netmail "net/mail"
 	"net/url"
@@ -36,10 +37,14 @@ type Service struct {
 	Cfg    *config.Config
 	Log    *slog.Logger
 	Now    func() time.Time
+	// Branding is the organisation's and its projects' look (nil: the default).
+	Branding *branding.Resolver
 }
 
 func New(pool *pgxpool.Pool, enq jobs.Enqueuer, mailer mail.Sender, box *secure.Box, cfg *config.Config, log *slog.Logger) *Service {
-	return &Service{Pool: pool, Q: dbq.New(pool), Jobs: enq, Mailer: mailer, Box: box, Cfg: cfg, Log: log, Now: time.Now}
+	q := dbq.New(pool)
+	return &Service{Pool: pool, Q: q, Jobs: enq, Mailer: mailer, Box: box, Cfg: cfg, Log: log, Now: time.Now,
+		Branding: &branding.Resolver{Q: q, PublicURL: cfg.PublicURL}}
 }
 
 // Limits that keep digests readable.
@@ -49,12 +54,31 @@ const (
 	excerptLength   = 600
 )
 
-// Brand is the name emails are signed with: the display name of WFM_SMTP_FROM.
-func (s *Service) Brand() string {
-	if a, err := netmail.ParseAddress(s.Cfg.SMTP.From); err == nil && strings.TrimSpace(a.Name) != "" {
-		return strings.TrimSpace(a.Name)
+// Brand is the name emails are signed with: the organisation's product name if it chose one
+// (Administration → Branding), otherwise the display name of WFM_SMTP_FROM.
+func (s *Service) Brand() string { return s.Look().Name }
+
+// Look is the organisation's look as emails wear it. Emails are composed in places that have
+// no request to take a context from, so this reads with its own short deadline.
+func (s *Service) Look() branding.Brand {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return s.named(s.Branding.App(ctx))
+}
+
+// ProjectLook is a project's look (its own logo and colour over the organisation's).
+func (s *Service) ProjectLook(ctx context.Context, p dbq.Project) branding.Brand {
+	return s.named(s.Branding.Project(ctx, p))
+}
+
+// named gives a look that has no product name of its own the sender's name.
+func (s *Service) named(b branding.Brand) branding.Brand {
+	if b.Name == branding.DefaultName {
+		if a, err := netmail.ParseAddress(s.Cfg.SMTP.From); err == nil && strings.TrimSpace(a.Name) != "" {
+			b.Name = strings.TrimSpace(a.Name)
+		}
 	}
-	return "Workflow"
+	return b
 }
 
 // Transport says how mail leaves: "smtp", or "memory" when no SMTP server is configured.
@@ -411,6 +435,10 @@ func (s *Service) SendTest(ctx context.Context, to dbq.User, by string) (mail.Me
 // message renders an email and adds the headers: automatic (no auto-replies), one-click
 // unsubscribe and, for issue emails, a thread reference so clients group them by issue.
 func (s *Service) message(to string, e Email, unsubURL, thread string) (mail.Message, error) {
+	if e.Look == nil {
+		l := s.Look()
+		e.Look = &l
+	}
 	text, html, err := e.Render()
 	if err != nil {
 		return mail.Message{}, err

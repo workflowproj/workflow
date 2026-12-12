@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { BrandScope } from "@/features/branding/Brand";
 import { getRouteApi } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, CircleX, Download, Lock, MessageSquare, Paperclip, Send, ShieldCheck, Users } from "lucide-react";
@@ -32,7 +33,7 @@ export function PortalRequestPage() {
     );
   }
   return (
-    <div>
+    <BrandScope color={r.desk.color}>
       <Crumbs items={[{ label: "Help centre", to: "/portal" }, { label: "My requests", to: "/portal/requests" }, { label: r.key }]} />
       {created && (
         <div role="status" className="mb-5 flex items-start gap-2.5 rounded-lg border border-success/30 bg-success-soft px-4 py-3 text-sm">
@@ -97,7 +98,7 @@ export function PortalRequestPage() {
           )}
         </aside>
       </div>
-    </div>
+    </BrandScope>
   );
 }
 

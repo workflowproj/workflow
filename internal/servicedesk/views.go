@@ -106,6 +106,7 @@ func (l *portalLookups) request(i dbq.Issue, role string) api.PortalRequest {
 		CreatedAt: i.CreatedAt, UpdatedAt: i.CreatedAt, Role: api.PortalRequestRole(role),
 		Reporter: api.PortalPerson{DisplayName: "Unknown"},
 	}
+	_, v.Desk.Color, v.Desk.LogoUrl = deskLook(p, l.desks[p.ID])
 	// Not the issue's updated_at: replies don't move it, and edits the customer never sees (the
 	// assignee, labels) do.
 	if at, ok := l.activity[i.ID]; ok {

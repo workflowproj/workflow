@@ -288,6 +288,14 @@ drops off the approvers' lists, and a late decision is refused rather than movin
 It works on phones, follows the light/dark theme, and its pages are part of the accessibility
 checks in the end-to-end tests.
 
+### Look
+
+Each desk's part of the help centre uses its project's logo and colour (Project settings →
+General → Appearance), and its page opens with a banner in that colour: Project settings → Help
+centre → *Banner heading* is the welcome written across it, or the desk's name when left empty.
+The desk's emails to the people it supports carry the same logo and colour. A desk without its
+own uses the organisation's. See [branding.md](branding.md).
+
 ### What's new
 
 A help centre can tell its customers what changed in the products behind it. In Project settings

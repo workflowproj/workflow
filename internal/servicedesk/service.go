@@ -107,7 +107,7 @@ func (s *Service) deskView(ctx context.Context, p dbq.Project, d dbq.ServiceDesk
 		return api.ServiceDesk{}, err
 	}
 	return api.ServiceDesk{
-		ProjectKey: p.Key, PortalName: d.PortalName, PortalDescription: d.PortalDescription,
+		ProjectKey: p.Key, PortalName: d.PortalName, PortalHeading: d.PortalHeading, PortalDescription: d.PortalDescription,
 		PortalAccess: api.PortalAccess(d.PortalAccess), SelfSignup: d.SelfSignup, PortalUrl: s.PortalURL(p),
 		CustomerCount: int(n), OpenProject: p.OpenRoleID != nil, ReleaseNotesProjects: notes, Email: email,
 		RequesterTerm: api.RequesterTerm(d.RequesterTerm),
@@ -129,7 +129,10 @@ func (s *Service) UpdateDesk(ctx context.Context, actor *authz.Actor, ref string
 	if err != nil {
 		return api.ServiceDesk{}, err
 	}
-	params := dbq.UpdateServiceDeskParams{ProjectID: p.ID, PortalName: d.PortalName, PortalDescription: d.PortalDescription, PortalAccess: d.PortalAccess, SelfSignup: d.SelfSignup, RequesterTerm: d.RequesterTerm}
+	params := dbq.UpdateServiceDeskParams{ProjectID: p.ID, PortalName: d.PortalName, PortalDescription: d.PortalDescription, PortalAccess: d.PortalAccess, SelfSignup: d.SelfSignup, RequesterTerm: d.RequesterTerm, PortalHeading: d.PortalHeading}
+	if in.PortalHeading != nil {
+		params.PortalHeading = strings.Join(strings.Fields(*in.PortalHeading), " ")
+	}
 	if in.PortalName != nil {
 		if params.PortalName = strings.TrimSpace(*in.PortalName); params.PortalName == "" {
 			return api.ServiceDesk{}, apperr.Invalid("portalName", "the portal needs a name")

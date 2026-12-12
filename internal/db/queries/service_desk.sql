@@ -12,7 +12,8 @@ SELECT * FROM service_desks WHERE project_id = $1;
 
 -- name: UpdateServiceDesk :one
 UPDATE service_desks SET portal_name = @portal_name, portal_description = @portal_description,
-    portal_access = @portal_access, self_signup = @self_signup, requester_term = @requester_term, updated_at = now()
+    portal_access = @portal_access, self_signup = @self_signup, requester_term = @requester_term,
+    portal_heading = @portal_heading, updated_at = now()
 WHERE project_id = @project_id
 RETURNING *;
 

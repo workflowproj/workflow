@@ -76,7 +76,7 @@ func (s *Service) AddCustomer(ctx context.Context, actor *authz.Actor, ref strin
 			}
 			tracker.Audit(ctx, q, actor, "user.create", "user", u.ID.String(), &p.ID, map[string]any{"email": email, "orgRole": authz.OrgCustomer, "serviceDesk": p.Key})
 			if s.Cfg.Local.Enabled {
-				if err := s.Local.InviteCustomer(ctx, tx, q, actor, u, local.Portal{Name: d.PortalName, URL: s.PortalURL(p)}, ip); err != nil {
+				if err := s.Local.InviteCustomer(ctx, tx, q, actor, u, local.Portal{Name: d.PortalName, URL: s.PortalURL(p), Look: s.Notify.ProjectLook(ctx, p)}, ip); err != nil {
 					return err
 				}
 				out.Invited = true
@@ -122,7 +122,9 @@ func (s *Service) SignupInfo(ctx context.Context, ref string) (api.PortalSignupI
 	if err != nil {
 		return api.PortalSignupInfo{}, err
 	}
-	return api.PortalSignupInfo{ProjectKey: p.Key, Name: d.PortalName, Description: d.PortalDescription}, nil
+	out := api.PortalSignupInfo{ProjectKey: p.Key, Name: d.PortalName, Description: d.PortalDescription}
+	out.Heading, out.Color, out.LogoUrl = deskLook(p, d)
+	return out, nil
 }
 
 func (s *Service) signupDesk(ctx context.Context, ref string) (dbq.Project, dbq.ServiceDesk, error) {
@@ -145,7 +147,7 @@ func (s *Service) Signup(ctx context.Context, ref string, in api.PortalSignup, i
 	if err != nil {
 		return err
 	}
-	return s.Local.SignUpCustomer(ctx, in.Email, in.DisplayName, local.Portal{Name: d.PortalName, URL: s.PortalURL(p)}, ip, func(_ pgx.Tx, q *dbq.Queries, u dbq.User) error {
+	return s.Local.SignUpCustomer(ctx, in.Email, in.DisplayName, local.Portal{Name: d.PortalName, URL: s.PortalURL(p), Look: s.Notify.ProjectLook(ctx, p)}, ip, func(_ pgx.Tx, q *dbq.Queries, u dbq.User) error {
 		return q.AddServiceCustomer(ctx, dbq.AddServiceCustomerParams{ProjectID: p.ID, UserID: u.ID})
 	})
 }

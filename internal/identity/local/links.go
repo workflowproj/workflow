@@ -114,7 +114,7 @@ func (s *Service) Redeem(ctx context.Context, token, password, ip string) (LinkI
 			return nil
 		}
 		s.audit(ctx, q, userActor(u), "user.password_reset", &u, ip, nil)
-		return s.securityEmail(ctx, tx, u, "Your password was changed", "The password of your Workflow account was reset", ip)
+		return s.securityEmail(ctx, tx, u, "Your password was changed", "The password of your {product} account was reset", ip)
 	})
 	return LinkInfo{Purpose: t.Purpose, Email: u.Email, DisplayName: u.DisplayName}, err
 }

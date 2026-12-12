@@ -8,7 +8,10 @@ import { Button, IconButton, MenuItem, Popover } from "@/components/ui";
 import { UserAvatar } from "@/components/UserAvatar";
 import { CreateIssueDialog } from "@/features/issues/CreateIssueDialog";
 import { portalDesksQuery } from "@/features/servicedesk/api";
+import { BrandMark } from "@/features/branding/Brand";
+import { useBrand } from "@/features/branding/api";
 import { ThemeMenu } from "./ThemeMenu";
+import { accentFor, isColor } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { projectHome } from "@/lib/project";
 
@@ -104,6 +107,7 @@ export function VersionNote() {
 
 function Sidebar({ className }: { className?: string }) {
   const { data: me } = useMe();
+  const brand = useBrand();
   const { data: projects = [] } = useQuery(projectsQuery);
   const { data: desks = [] } = useQuery({ ...portalDesksQuery, staleTime: 5 * 60_000 });
   const params = useParams({ strict: false }) as { projectKey?: string };
@@ -112,10 +116,8 @@ function Sidebar({ className }: { className?: string }) {
   return (
     <aside className={cn("w-60 shrink-0 flex-col border-r border-line bg-surface", className)} onClick={(e) => e.stopPropagation()}>
       <Link to="/projects" className="flex h-12 items-center gap-2 border-b border-line px-4 font-semibold tracking-tight">
-        <span className="flex size-6 items-center justify-center rounded-md bg-accent text-accent-ink">
-          <FolderKanban className="size-3.5" />
-        </span>
-        Workflow
+        <BrandMark size={24} />
+        <span className="truncate">{brand.productName}</span>
       </Link>
       <nav className="flex flex-col gap-0.5 p-2">
         <Link to="/projects" className={navItem} activeProps={active} activeOptions={{ exact: true }}>
@@ -176,13 +178,24 @@ function Sidebar({ className }: { className?: string }) {
 // White initials stay readable (WCAG AA 4.5:1) on every colour.
 const projectColors = ["#2563eb", "#7c3aed", "#0f766e", "#db2777", "#c2410c", "#4f46e5", "#0e7490", "#4d7c0f"];
 
+/**
+ * ProjectAvatar is a project's tile: its logo if it has one, otherwise the first letters of
+ * its key on its colour (its own, or one picked from the key). The look comes from the list of
+ * projects every page already has, so callers pass the key alone.
+ */
 export function ProjectAvatar({ projectKey, size = 20 }: { projectKey: string; size?: number }) {
+  const { data: look } = useQuery({ ...projectsQuery, select: (ps) => ps.find((p) => p.key === projectKey), enabled: false });
+  if (look?.logoUrl) {
+    return <img aria-hidden alt="" src={look.logoUrl} style={{ width: size, height: size }} className="inline-block shrink-0 rounded-[5px] object-contain" />;
+  }
   let h = 0;
   for (const c of projectKey) h = (h * 33 + c.charCodeAt(0)) | 0;
+  // A chosen colour is darkened where white letters would be hard to read on it.
+  const background = look?.color && isColor(look.color) ? accentFor(look.color, false).accent : projectColors[Math.abs(h) % projectColors.length];
   return (
     <span
       aria-hidden
-      style={{ width: size, height: size, background: projectColors[Math.abs(h) % projectColors.length], fontSize: Math.round(size * 0.42) }}
+      style={{ width: size, height: size, background, fontSize: Math.round(size * 0.42) }}
       className="inline-flex shrink-0 items-center justify-center rounded-[5px] font-bold text-white"
     >
       {projectKey.slice(0, 2)}

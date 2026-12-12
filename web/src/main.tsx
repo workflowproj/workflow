@@ -5,6 +5,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { ApiError } from "@/api/client";
 import { makeRouter } from "@/router";
 import { ConfirmProvider, ToastProvider } from "@/components/ui";
+import { BrandStyle } from "@/features/branding/Brand";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -32,6 +33,7 @@ const router = makeRouter(queryClient);
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
+      <BrandStyle />
       <ToastProvider>
         <ConfirmProvider>
           <RouterProvider router={router} />

@@ -194,7 +194,7 @@ func (s *Service) SetTemporaryPassword(ctx context.Context, admin *authz.Actor, 
 		}
 		s.audit(ctx, q, admin, "user.temporary_password_set", &u, ip, nil)
 		if had {
-			return s.securityEmail(ctx, tx, u, "Your password was changed", "An administrator set a temporary password for your Workflow account", ip)
+			return s.securityEmail(ctx, tx, u, "Your password was changed", "An administrator set a temporary password for your {product} account", ip)
 		}
 		return nil
 	})
@@ -256,7 +256,7 @@ func (s *Service) ResetTOTP(ctx context.Context, admin *authz.Actor, id uuid.UUI
 			return err
 		}
 		s.audit(ctx, q, admin, "user.totp_reset", &u, ip, nil)
-		return s.securityEmail(ctx, tx, u, "Two-factor authentication turned off", "An administrator turned off two-factor authentication for your Workflow account", ip)
+		return s.securityEmail(ctx, tx, u, "Two-factor authentication turned off", "An administrator turned off two-factor authentication for your {product} account", ip)
 	})
 }
 

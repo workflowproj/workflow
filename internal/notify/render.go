@@ -4,6 +4,7 @@ import (
 	"bytes"
 	_ "embed"
 	"fmt"
+	"github.com/workflowproj/workflow/internal/branding"
 	htmltemplate "html/template"
 	"regexp"
 	"strings"
@@ -36,6 +37,34 @@ type Email struct {
 	// ReplyAbove heads an email that can be answered by email: a reply's text above it is kept,
 	// the quoted email below it is not.
 	ReplyAbove string
+	// Look is whose logo and colour the email wears (the organisation's, or a service desk's
+	// project's); nil is the default look.
+	Look *branding.Brand
+}
+
+// Logo is the logo's address, or "".
+func (e Email) Logo() string {
+	if e.Look == nil {
+		return ""
+	}
+	return e.Look.LogoURL
+}
+
+// Accent is the colour of links and the button on a light background.
+func (e Email) Accent() htmltemplate.CSS { return e.accent(false) }
+
+// AccentDark is that colour where the mail client shows the email dark.
+func (e Email) AccentDark() htmltemplate.CSS { return e.accent(true) }
+
+func (e Email) accent(dark bool) htmltemplate.CSS {
+	light, dk := "#2563eb", "#6aa0ff"
+	if e.Look != nil && e.Look.Color != "" {
+		light, dk = e.Look.Accent()
+	}
+	if dark {
+		return htmltemplate.CSS(dk) // #nosec G203 -- a #rrggbb colour computed by branding
+	}
+	return htmltemplate.CSS(light) // #nosec G203 -- a #rrggbb colour computed by branding
 }
 
 // Link is a labelled URL.

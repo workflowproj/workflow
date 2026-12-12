@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { ColorField, fileBody, LogoField } from "@/features/branding/Fields";
+import { ProjectAvatar } from "@/layout/AppShell";
+import { isColor } from "@/lib/brand";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, ArchiveRestore, Globe, KeySquare, Lock, Scale, ShieldAlert, Trash2 } from "lucide-react";
@@ -236,6 +239,7 @@ function GeneralForm({ project }: { project: Project }) {
         </div>
       </form>
 
+      <AppearanceSection project={project} />
       <RisksDecisionsSection project={project} />
       <LicencesSection project={project} />
 
@@ -262,6 +266,77 @@ function GeneralForm({ project }: { project: Project }) {
       <ArchiveProjectDialog open={archiving} onClose={() => setArchiving(false)} project={project} />
       <DeleteProjectDialog open={deleting} onClose={() => setDeleting(false)} project={project} />
     </div>
+  );
+}
+
+/**
+ * AppearanceSection sets the project's logo and colour: its tile everywhere projects are listed
+ * and, for a service desk, its help centre and the emails it sends.
+ */
+function AppearanceSection({ project }: { project: Project }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [color, setColor] = useState(project.color ?? "");
+  const done = (text: string) => (p: Project) => {
+    qc.setQueryData(["project", p.key], p);
+    for (const k of [["projects"], ["portal"]]) qc.invalidateQueries({ queryKey: k });
+    toast.success(text);
+  };
+  const path = { params: { path: { projectKey: project.key } } };
+  const save = useMutation({
+    mutationFn: () => unwrap(api.PATCH("/projects/{projectKey}", { ...path, body: { color } })),
+    onSuccess: done("Colour saved"),
+  });
+  const upload = useMutation({
+    mutationFn: (file: File) => unwrap(api.PUT("/projects/{projectKey}/logo", { ...path, ...fileBody(file) })),
+    onSuccess: done("Logo updated"),
+    onError: toast.error,
+  });
+  const remove = useMutation({
+    mutationFn: () => unwrap(api.DELETE("/projects/{projectKey}/logo", path)),
+    onSuccess: done("Logo removed"),
+    onError: toast.error,
+  });
+  const errs = save.error instanceof ApiError ? save.error.fieldErrors() : {};
+  const service = project.template === "service";
+  return (
+    <SettingsSection
+      title="Appearance"
+      description={service ? "The project's logo and colour, here and in its help centre and the emails it sends." : "The project's logo and colour, wherever the project is listed."}
+    >
+      <div className="flex flex-col gap-5 p-4">
+        <LogoField
+          label="Logo"
+          logoUrl={project.logoUrl}
+          fallback={<ProjectAvatar projectKey={project.key} size={32} />}
+          pending={upload.isPending || remove.isPending}
+          onUpload={(f) => upload.mutate(f)}
+          onRemove={() => remove.mutate()}
+          hint="PNG, JPEG, GIF or WebP, up to 512 KB. Shown small and square in lists, so a simple mark works best."
+        />
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save.mutate();
+          }}
+        >
+          <ColorField
+            label="Colour"
+            value={color}
+            onChange={setColor}
+            error={errs.color}
+            hint={service ? "The colour of the project's tile, and of buttons and links in its help centre and emails. Leave empty for the default." : "The colour of the project's tile. Leave empty for one chosen from its key."}
+          />
+          {save.error && !Object.keys(errs).length ? <ErrorBox error={save.error} /> : null}
+          <div>
+            <Button type="submit" loading={save.isPending} disabled={color === (project.color ?? "") || (color !== "" && !isColor(color))}>
+              Save colour
+            </Button>
+          </div>
+        </form>
+      </div>
+    </SettingsSection>
   );
 }
 

@@ -128,7 +128,7 @@ func (q *Queries) ListTimelineViews(ctx context.Context, ownerID uuid.UUID) ([]T
 }
 
 const timelineViewProjects = `-- name: TimelineViewProjects :many
-SELECT tvp.view_id, p.id, p.key, p.name, p.description, p.lead_id, p.template, p.open_role_id, p.issue_counter, p.archived_at, p.created_at, p.updated_at, p.risks_decisions, p.archived_by, p.licences
+SELECT tvp.view_id, p.id, p.key, p.name, p.description, p.lead_id, p.template, p.open_role_id, p.issue_counter, p.archived_at, p.created_at, p.updated_at, p.risks_decisions, p.archived_by, p.licences, p.color, p.logo_id
 FROM timeline_view_projects tvp JOIN projects p ON p.id = tvp.project_id
 WHERE tvp.view_id = ANY($1::uuid[])
 ORDER BY tvp.view_id, tvp.position
@@ -165,6 +165,8 @@ func (q *Queries) TimelineViewProjects(ctx context.Context, viewIds []uuid.UUID)
 			&i.Project.RisksDecisions,
 			&i.Project.ArchivedBy,
 			&i.Project.Licences,
+			&i.Project.Color,
+			&i.Project.LogoID,
 		); err != nil {
 			return nil, err
 		}

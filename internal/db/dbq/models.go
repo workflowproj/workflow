@@ -125,6 +125,15 @@ type BoardColumn struct {
 	WipLimit  *int32
 }
 
+type Branding struct {
+	ID           int32
+	ProductName  string
+	AccentColor  string
+	LoginMessage string
+	LogoID       *uuid.UUID
+	UpdatedAt    time.Time
+}
+
 type BulkOperation struct {
 	ID              uuid.UUID
 	ActorID         uuid.UUID
@@ -544,6 +553,13 @@ type LoginChallenge struct {
 	CreatedAt time.Time
 }
 
+type Logo struct {
+	ID          uuid.UUID
+	Data        []byte
+	ContentType string
+	CreatedAt   time.Time
+}
+
 type Notification struct {
 	ID            int64
 	UserID        uuid.UUID
@@ -638,6 +654,8 @@ type Project struct {
 	RisksDecisions bool
 	ArchivedBy     *uuid.UUID
 	Licences       bool
+	Color          string
+	LogoID         *uuid.UUID
 }
 
 type ProjectKeyAlias struct {
@@ -816,6 +834,7 @@ type ServiceDesk struct {
 	EmailRequestTypeID *uuid.UUID
 	EmailSenders       string
 	RequesterTerm      string
+	PortalHeading      string
 }
 
 type ServiceDeskReleaseProject struct {

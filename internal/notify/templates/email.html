@@ -15,10 +15,10 @@
     .wfm-faint { color: #7a8291 !important; }
     .wfm-line { border-color: #2a2f39 !important; }
     .wfm-quote { background-color: #1e222a !important; border-color: #3a404c !important; color: #e8eaee !important; }
-    .wfm-link { color: #6aa0ff !important; }
-    .wfm-key { color: #6aa0ff !important; }
+    .wfm-link { color: {{.AccentDark}} !important; }
+    .wfm-key { color: {{.AccentDark}} !important; }
     .wfm-pill { background-color: #272c36 !important; color: #e8eaee !important; }
-    .wfm-button { background-color: #4c8dff !important; color: #0b1020 !important; }
+    .wfm-button { background-color: {{.AccentDark}} !important; color: #0b1020 !important; }
   }
 </style>
 </head>
@@ -32,7 +32,7 @@
   {{- if .ReplyAbove}}
   <tr><td class="wfm-muted" style="padding:0 4px 12px;font-size:12px;line-height:18px;color:#5d6573;">{{.ReplyAbove}}</td></tr>
   {{- end}}
-  <tr><td class="wfm-muted" style="padding:0 4px 12px;font-size:13px;line-height:20px;font-weight:600;color:#5d6573;">{{.Brand}}</td></tr>
+  <tr><td class="wfm-muted" style="padding:0 4px 12px;font-size:13px;line-height:20px;font-weight:600;color:#5d6573;">{{if .Logo}}<img src="{{.Logo}}" alt="{{.Brand}}" height="28" style="display:block;height:28px;width:auto;max-width:200px;border:0;">{{else}}{{.Brand}}{{end}}</td></tr>
   <tr><td class="wfm-card" style="background-color:#ffffff;border:1px solid #e2e5eb;border-radius:8px;padding:24px;">
     <h1 class="wfm-ink" style="margin:0;font-size:18px;line-height:26px;font-weight:600;color:#171a21;">{{.Headline}}</h1>
     {{- range .Intro}}
@@ -42,7 +42,7 @@
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
       <tr><td class="wfm-line" style="border-top:1px solid #e2e5eb;padding-top:16px;">
         <p style="margin:0;font-size:15px;line-height:22px;">
-          <a class="wfm-key" href="{{$is.URL}}" style="color:#2563eb;text-decoration:none;font-weight:600;">{{$is.Key}}</a>
+          <a class="wfm-key" href="{{$is.URL}}" style="color:{{$.Accent}};text-decoration:none;font-weight:600;">{{$is.Key}}</a>
           <span class="wfm-ink" style="color:#171a21;font-weight:600;">{{$is.Summary}}</span>
         </p>
         <p class="wfm-muted" style="margin:6px 0 0;font-size:12px;line-height:18px;color:#5d6573;">
@@ -69,7 +69,7 @@
         <p class="wfm-muted" style="margin:12px 0 0;font-size:13px;line-height:20px;color:#5d6573;">and {{$is.MoreEvents}} more</p>
         {{- end}}
         {{- if $is.Open}}
-        <p style="margin:12px 0 0;font-size:13px;line-height:20px;"><a class="wfm-link" href="{{$is.URL}}" style="color:#2563eb;text-decoration:none;font-weight:600;">Open {{$is.Key}} &rarr;</a></p>
+        <p style="margin:12px 0 0;font-size:13px;line-height:20px;"><a class="wfm-link" href="{{$is.URL}}" style="color:{{$.Accent}};text-decoration:none;font-weight:600;">Open {{$is.Key}} &rarr;</a></p>
         {{- end}}
       </td></tr>
     </table>
@@ -82,7 +82,7 @@
         {{- end}}
         {{- range .Notices}}
         <p style="margin:12px 0 0;font-size:14px;line-height:21px;">
-          <a class="wfm-key" href="{{.URL}}" style="color:#2563eb;text-decoration:none;font-weight:600;">{{.Title}}</a>
+          <a class="wfm-key" href="{{.URL}}" style="color:{{$.Accent}};text-decoration:none;font-weight:600;">{{.Title}}</a>
           {{- if .When}}<span class="wfm-faint" style="color:#8b93a1;font-size:12px;">&nbsp;&middot;&nbsp;{{.When}}</span>{{end}}
           {{- if .Body}}<br><span class="wfm-ink" style="color:#171a21;">{{.Body}}</span>{{end}}
         </p>
@@ -91,12 +91,12 @@
     </table>
     {{- end}}
     {{- if .MoreIssues}}
-    <p class="wfm-muted" style="margin:20px 0 0;font-size:13px;line-height:20px;color:#5d6573;">And {{.MoreIssues}} more issue{{if gt .MoreIssues 1}}s{{end}}: <a class="wfm-link" href="{{.MoreURL}}" style="color:#2563eb;">see all notifications</a>.</p>
+    <p class="wfm-muted" style="margin:20px 0 0;font-size:13px;line-height:20px;color:#5d6573;">And {{.MoreIssues}} more issue{{if gt .MoreIssues 1}}s{{end}}: <a class="wfm-link" href="{{.MoreURL}}" style="color:{{$.Accent}};">see all notifications</a>.</p>
     {{- end}}
     {{- with .Button}}
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;">
-      <tr><td class="wfm-button" style="border-radius:6px;background-color:#2563eb;">
-        <a class="wfm-button" href="{{.URL}}" style="display:inline-block;padding:10px 18px;border-radius:6px;background-color:#2563eb;color:#ffffff;font-size:14px;line-height:20px;font-weight:600;text-decoration:none;">{{.Label}}</a>
+      <tr><td class="wfm-button" style="border-radius:6px;background-color:{{$.Accent}};">
+        <a class="wfm-button" href="{{.URL}}" style="display:inline-block;padding:10px 18px;border-radius:6px;background-color:{{$.Accent}};color:#ffffff;font-size:14px;line-height:20px;font-weight:600;text-decoration:none;">{{.Label}}</a>
       </td></tr>
     </table>
     {{- end}}

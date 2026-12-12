@@ -14,6 +14,7 @@ import (
 
 	"github.com/workflowproj/workflow/internal/api"
 	"github.com/workflowproj/workflow/internal/authz"
+	"github.com/workflowproj/workflow/internal/branding"
 	"github.com/workflowproj/workflow/internal/db"
 	"github.com/workflowproj/workflow/internal/db/dbq"
 )
@@ -70,6 +71,13 @@ func (s *Service) ProjectView(ctx context.Context, p dbq.Project, access authz.A
 	}
 	if v.MyPermissions == nil {
 		v.MyPermissions = []string{}
+	}
+	if p.Color != "" {
+		v.Color = &p.Color
+	}
+	if p.LogoID != nil {
+		logo := branding.LogoPath(*p.LogoID)
+		v.LogoUrl = &logo
 	}
 	if p.OpenRoleID != nil {
 		v.Access = api.ProjectAccessOpen

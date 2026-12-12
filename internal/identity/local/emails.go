@@ -3,6 +3,7 @@ package local
 import (
 	"bytes"
 	"fmt"
+	"github.com/workflowproj/workflow/internal/branding"
 	"html/template"
 	"strings"
 	"time"
@@ -19,6 +20,19 @@ type email struct {
 	Action  string   // button label
 	URL     string
 	Footer  string
+	// Look is whose name, logo and colour the email wears (set when it is sent).
+	Look branding.Brand
+}
+
+// productToken stands for the product's name in the texts of these emails.
+const productToken = "{product}"
+
+// Accent is the button and link colour.
+func (e email) Accent() template.CSS {
+	if light, _ := e.Look.Accent(); light != "" {
+		return template.CSS(light) // #nosec G203 -- a #rrggbb colour computed by branding
+	}
+	return "#2f6feb"
 }
 
 var htmlLayout = template.Must(template.New("email").Parse(`<!doctype html>
@@ -26,17 +40,27 @@ var htmlLayout = template.Must(template.New("email").Parse(`<!doctype html>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="520" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #e3e6ea;border-radius:8px">
 <tr><td style="padding:28px 32px">
-<p style="margin:0 0 4px;font-size:13px;font-weight:600;color:#59636e">Workflow</p>
+<p style="margin:0 0 4px;font-size:13px;font-weight:600;color:#59636e">{{if .Look.LogoURL}}<img src="{{.Look.LogoURL}}" alt="{{.Look.Name}}" height="28" style="display:block;height:28px;width:auto;max-width:200px;border:0;margin-bottom:8px">{{else}}{{.Look.Name}}{{end}}</p>
 <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3">{{.Heading}}</h1>
 {{range .Lines}}<p style="margin:0 0 12px;font-size:14px;line-height:1.55">{{.}}</p>{{end}}
-{{if .URL}}<p style="margin:20px 0"><a href="{{.URL}}" style="display:inline-block;background:#2f6feb;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:10px 18px;border-radius:6px">{{.Action}}</a></p>
-<p style="margin:0 0 12px;font-size:12px;line-height:1.5;color:#59636e">Or open this link: <a href="{{.URL}}" style="color:#2f6feb;word-break:break-all">{{.URL}}</a></p>{{end}}
+{{if .URL}}<p style="margin:20px 0"><a href="{{.URL}}" style="display:inline-block;background:{{.Accent}};color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:10px 18px;border-radius:6px">{{.Action}}</a></p>
+<p style="margin:0 0 12px;font-size:12px;line-height:1.5;color:#59636e">Or open this link: <a href="{{.URL}}" style="color:{{.Accent}};word-break:break-all">{{.URL}}</a></p>{{end}}
 {{if .Footer}}<p style="margin:16px 0 0;padding-top:16px;border-top:1px solid #e3e6ea;font-size:12px;line-height:1.5;color:#59636e">{{.Footer}}</p>{{end}}
 </td></tr></table>
 </td></tr></table>
 </body></html>`))
 
 func (e email) message() mail.Message {
+	if e.Look.Name == "" {
+		e.Look.Name = branding.DefaultName
+	}
+	named := func(s string) string { return strings.ReplaceAll(s, productToken, e.Look.Name) }
+	e.Subject, e.Heading = named(e.Subject), named(e.Heading)
+	lines := make([]string, len(e.Lines))
+	for i, l := range e.Lines {
+		lines[i] = named(l)
+	}
+	e.Lines = lines
 	var text strings.Builder
 	text.WriteString(e.Heading + "\n\n")
 	for _, l := range e.Lines {
@@ -57,10 +81,10 @@ const ignoreFooter = "If you did not expect this email, you can ignore it."
 
 func inviteEmail(to, name, inviter, link string, expires time.Time) email {
 	return email{
-		To: to, Subject: "You're invited to Workflow", Heading: "You're invited to Workflow",
+		To: to, Subject: "You're invited to {product}", Heading: "You're invited to {product}",
 		Lines: []string{
 			fmt.Sprintf("Hi %s,", name),
-			fmt.Sprintf("%s added you to Workflow. Choose a password to finish setting up your account; you'll sign in with %s.", inviter, to),
+			fmt.Sprintf("%s added you to {product}. Choose a password to finish setting up your account; you'll sign in with %s.", inviter, to),
 			fmt.Sprintf("This link works once and expires on %s.", expires.UTC().Format("2 January 2006 at 15:04 MST")),
 		},
 		Action: "Accept invitation", URL: link, Footer: ignoreFooter,
@@ -69,10 +93,10 @@ func inviteEmail(to, name, inviter, link string, expires time.Time) email {
 
 func resetEmail(to, name, link string) email {
 	return email{
-		To: to, Subject: "Reset your Workflow password", Heading: "Reset your password",
+		To: to, Subject: "Reset your {product} password", Heading: "Reset your password",
 		Lines: []string{
 			fmt.Sprintf("Hi %s,", name),
-			"Someone (hopefully you) asked to reset the password of your Workflow account. Choose a new password with the link below; it works once, for one hour.",
+			"Someone (hopefully you) asked to reset the password of your {product} account. Choose a new password with the link below; it works once, for one hour.",
 		},
 		Action: "Choose a new password", URL: link,
 		Footer: "If you did not ask for this, ignore this email: your password stays the same.",

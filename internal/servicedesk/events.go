@@ -77,9 +77,10 @@ func (s *Service) HandleEvent(ctx context.Context, ev jobs.ServiceDeskEvent) err
 			return err
 		}
 		key := tracker.IssueKey(p, i)
+		look := s.Notify.ProjectLook(ctx, p)
 		m := mailer{s: s, tx: tx, q: q, p: p, issue: i, base: notify.RequestUpdate{
 			Kind: "requests", Key: key, Summary: i.Summary, Status: st[0].Name, StatusCategory: st[0].Category,
-			Portal: d.PortalName, URL: s.RequestURL(key),
+			Portal: d.PortalName, URL: s.RequestURL(key), Look: &look,
 		}}
 		// When the desk takes email, its emails can be answered: the answer is added to the request.
 		reply := "Reply in the help centre."

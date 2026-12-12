@@ -37,6 +37,7 @@ var archiveExempt = map[string]string{
 	"markNotificationsRead": "me", "updateMyEmailNotifications": "me", "updateMySlackNotifications": "me", "decideOAuthConsent": "me",
 	"revokeMyConnectedApp": "me",
 	// Organisation administration.
+	"adminUpdateBranding": "admin", "adminUploadBrandLogo": "admin", "adminDeleteBrandLogo": "admin",
 	"adminSendTestEmail": "admin", "adminDisconnectSlackWorkspace": "admin", "adminCreateUser": "admin", "adminUpdateUser": "admin",
 	"adminInviteUser": "admin", "adminRevokeInvitation": "admin", "adminSetTemporaryPassword": "admin",
 	"adminSendPasswordReset": "admin", "adminUnlockUser": "admin", "adminResetTotp": "admin",
@@ -111,6 +112,8 @@ func archiveRows(f archiveFixtures) []archiveRow {
 	return []archiveRow{
 		// The project and its configuration.
 		{op: "updateProject", method: "PATCH", path: "/projects/ARC", body: obj{"name": "Renamed"}},
+		{op: "uploadProjectLogo", method: "PUT", path: "/projects/ARC/logo", body: "multipart"},
+		{op: "deleteProjectLogo", method: "DELETE", path: "/projects/ARC/logo"},
 		{op: "addProjectMember", method: "POST", path: "/projects/ARC/members", body: obj{"userId": f.catID, "roleKey": "member"}},
 		{op: "updateProjectMember", method: "PATCH", path: "/projects/ARC/members/" + f.member, body: obj{"roleKey": "viewer"}},
 		{op: "removeProjectMember", method: "DELETE", path: "/projects/ARC/members/" + f.member},
@@ -379,7 +382,7 @@ func TestArchive(t *testing.T) {
 		}
 		var r Response
 		if row.body == "multipart" {
-			r = ada.upload("/api/v1"+row.path, "late.txt", "late")
+			r = ada.uploadWith(row.method, "/api/v1"+row.path, "late.txt", "late")
 		} else {
 			r = ada.do(row.method, "/api/v1"+row.path, row.body)
 		}

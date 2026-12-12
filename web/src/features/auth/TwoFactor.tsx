@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useBrand } from "@/features/branding/api";
 import { Download, ShieldCheck } from "lucide-react";
 import type { Schemas } from "@/api/client";
 import { Button, Checkbox, Field, Input } from "@/components/ui";
@@ -105,7 +106,8 @@ export function TotpSetupPanel({
 /** RecoveryCodesPanel shows recovery codes once, with copy and download, until acknowledged. */
 export function RecoveryCodesPanel({ codes, onDone, doneLabel = "Done" }: { codes: string[]; onDone: () => void; doneLabel?: string }) {
   const [saved, setSaved] = useState(false);
-  const text = `Workflow recovery codes (${window.location.host})\nEach code works once if you lose your authenticator.\n\n${codes.join("\n")}\n`;
+  const { productName } = useBrand();
+  const text = `${productName} recovery codes (${window.location.host})\nEach code works once if you lose your authenticator.\n\n${codes.join("\n")}\n`;
   return (
     <div className="flex flex-col gap-4">
       <Callout tone="warning" title="Save your recovery codes">

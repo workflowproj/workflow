@@ -23,6 +23,7 @@ export function api(request: APIRequestContext) {
     get: (p: string) => call("GET", p),
     post: (p: string, d?: unknown) => call("POST", p, d ?? {}),
     patch: (p: string, d: unknown) => call("PATCH", p, d),
+    delete: (p: string) => call("DELETE", p),
   };
 }
 

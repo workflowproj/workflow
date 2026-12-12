@@ -135,7 +135,7 @@ func (s *Service) DisableTOTP(ctx context.Context, u dbq.User, password, code, i
 			return err
 		}
 		s.audit(ctx, q, userActor(u), "user.totp_disabled", &u, ip, nil)
-		return s.securityEmail(ctx, tx, u, "Two-factor authentication turned off", "Two-factor authentication was turned off for your Workflow account", ip)
+		return s.securityEmail(ctx, tx, u, "Two-factor authentication turned off", "Two-factor authentication was turned off for your {product} account", ip)
 	})
 }
 
