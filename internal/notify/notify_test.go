@@ -208,3 +208,39 @@ func TestExcerpt(t *testing.T) {
 		t.Fatalf("label %q", got)
 	}
 }
+
+func TestRenderNotices(t *testing.T) {
+	e := Email{
+		Brand: "Workflow", Subject: "Daily digest: 1 update", Headline: "Your daily digest: 1 update",
+		NoticesTitle: "Licences",
+		Notices:      []Notice{{Title: "Editor <Pro> renews in 30 days", Body: "Editor (IT) renews on 1 March 2031.", URL: "https://wf.example.com/projects/IT/licences?licence=1", When: "Mon 09:00"}},
+	}
+	text, html, err := e.Render()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Licences\n", "Editor <Pro> renews in 30 days · Mon 09:00", "Editor (IT) renews on 1 March 2031.", "https://wf.example.com/projects/IT/licences?licence=1"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text lacks %q:\n%s", want, text)
+		}
+	}
+	for _, want := range []string{">Licences<", "Editor &lt;Pro&gt; renews in 30 days", `href="https://wf.example.com/projects/IT/licences?licence=1"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+	// No notices, no section.
+	if text, html, _ := (Email{Brand: "Workflow", Headline: "x", NoticesTitle: "Licences"}).Render(); strings.Contains(text, "Licences") || strings.Contains(html, "Licences") {
+		t.Error("an empty section is rendered")
+	}
+}
+
+func TestLinkProject(t *testing.T) {
+	for link, want := range map[string]string{
+		"/projects/IT/licences?licence=1": "IT", "/projects/IT": "IT", "/projects/IT?x=1": "IT", "/notifications": "", "": "",
+	} {
+		if got := LinkProject(link); got != want {
+			t.Errorf("LinkProject(%q) = %q, want %q", link, got, want)
+		}
+	}
+}

@@ -103,7 +103,7 @@ type archiveFixtures struct {
 	rule, channel, webhook, issueType, member, workflow, workflowYAML string
 	requestType, queue, customer, bobID, catID                        string
 	requestTypeBody, sla                                              obj
-	licence, seat                                                     string
+	licence, seat, licenceComment, licenceFile                        string
 }
 
 func archiveRows(f archiveFixtures) []archiveRow {
@@ -136,6 +136,11 @@ func archiveRows(f archiveFixtures) []archiveRow {
 		{op: "updateLicence", method: "PATCH", path: "/licences/" + f.licence, body: obj{"name": "Renamed"}},
 		{op: "assignLicenceSeat", method: "POST", path: "/licences/" + f.licence + "/seats", body: obj{"name": "Late Holder"}},
 		{op: "removeLicenceSeat", method: "DELETE", path: "/licences/" + f.licence + "/seats/" + f.seat},
+		{op: "createLicenceComment", method: "POST", path: "/licences/" + f.licence + "/comments", body: obj{"body": "Late"}},
+		{op: "updateLicenceComment", method: "PATCH", path: "/licences/" + f.licence + "/comments/" + f.licenceComment, body: obj{"body": "Changed"}},
+		{op: "deleteLicenceComment", method: "DELETE", path: "/licences/" + f.licence + "/comments/" + f.licenceComment},
+		{op: "uploadLicenceAttachment", method: "POST", path: "/licences/" + f.licence + "/attachments", body: "multipart"},
+		{op: "deleteLicenceAttachment", method: "DELETE", path: "/licence-attachments/" + f.licenceFile},
 		{op: "deleteLicence", method: "DELETE", path: "/licences/" + f.licence},
 		{op: "createAutomationRule", method: "POST", path: "/projects/ARC/automation-rules", body: obj{"name": "x", "trigger": obj{"type": "issue.created"}, "actions": []obj{{"type": "add_label", "label": "x"}}}},
 		{op: "updateAutomationRule", method: "PUT", path: "/automation-rules/" + f.rule, body: obj{"name": "y", "trigger": obj{"type": "issue.created"}, "actions": []obj{{"type": "add_label", "label": "y"}}}},
@@ -248,6 +253,10 @@ func TestArchive(t *testing.T) {
 	f.licence = str(licence, "id")
 	ada.must("POST", "/api/v1/licences/"+f.licence+"/seats", obj{"name": "Sam Holder"}, 201, &licence)
 	f.seat = str(licence["seats"].([]any)[0].(obj), "id")
+	var licenceComment obj
+	ada.must("POST", "/api/v1/licences/"+f.licence+"/comments", obj{"body": "Renew for a year"}, 201, &licenceComment)
+	f.licenceComment = str(licenceComment, "id")
+	f.licenceFile = str(ada.upload("/api/v1/licences/"+f.licence+"/attachments", "contract.txt", "terms").JSON(), "id")
 	ada.must("POST", "/api/v1/issues/"+f.story+"/comments", obj{"body": "First"}, 201, &comment)
 	f.comment = str(comment, "id")
 	ada.must("POST", "/api/v1/issues/"+f.story+"/worklogs", obj{"timeSpentSeconds": 600}, 201, &worklog)
@@ -389,6 +398,15 @@ func TestArchive(t *testing.T) {
 	eq(t, reg["items"].([]any)[0].(obj)["canManage"], any(false), "read-only")
 	ada.must("POST", "/api/v1/licences/"+f.licence+"/key/reveal", nil, 200, &key)
 	eq(t, str(key, "key"), "ABCD-EFGH-IJKL", "key of an archived project's licence")
+	var kept obj
+	bob.get("/api/v1/licences/"+f.licence+"/comments", &kept)
+	eq(t, len(kept["items"].([]any)), 1, "comments of an archived project's licence")
+	eq(t, kept["items"].([]any)[0].(obj)["canDelete"], any(false), "but not to change")
+	eq(t, string(bob.get("/api/v1/licence-attachments/"+f.licenceFile, nil).Body), "terms", "its files")
+	bob.get("/api/v1/licences/"+f.licence+"/history", &kept)
+	if len(kept["items"].([]any)) == 0 {
+		t.Error("history of an archived project's licence")
+	}
 
 	// Saving a timeline keeps the archived project, which shows again when restored.
 	bob.must("PUT", "/api/v1/timeline-views/"+str(view, "id"), obj{"name": "Both, renamed", "projects": []string{"OTH"}}, 200, &view)

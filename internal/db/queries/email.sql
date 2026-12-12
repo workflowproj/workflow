@@ -24,7 +24,7 @@ ON CONFLICT (user_id) DO UPDATE SET last_digest_at = EXCLUDED.last_digest_at;
 -- name: PendingEmailNotifications :many
 -- Notifications waiting to be emailed to one person (on one issue, when issue_id is given),
 -- locked so concurrent senders skip them.
-SELECT n.id, n.kind, n.title, n.body, n.created_at, n.issue_id, n.actor_id,
+SELECT n.id, n.kind, n.title, n.body, n.created_at, n.issue_id, n.actor_id, n.link,
        coalesce(a.display_name, '')::text AS actor_name
 FROM notifications n
 LEFT JOIN users a ON a.id = n.actor_id

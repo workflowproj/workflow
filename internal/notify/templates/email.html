@@ -74,6 +74,22 @@
       </td></tr>
     </table>
     {{- end}}
+    {{- if .Notices}}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
+      <tr><td class="wfm-line" style="border-top:1px solid #e2e5eb;padding-top:16px;">
+        {{- if .NoticesTitle}}
+        <p class="wfm-muted" style="margin:0;font-size:12px;line-height:18px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:#5d6573;">{{.NoticesTitle}}</p>
+        {{- end}}
+        {{- range .Notices}}
+        <p style="margin:12px 0 0;font-size:14px;line-height:21px;">
+          <a class="wfm-key" href="{{.URL}}" style="color:#2563eb;text-decoration:none;font-weight:600;">{{.Title}}</a>
+          {{- if .When}}<span class="wfm-faint" style="color:#8b93a1;font-size:12px;">&nbsp;&middot;&nbsp;{{.When}}</span>{{end}}
+          {{- if .Body}}<br><span class="wfm-ink" style="color:#171a21;">{{.Body}}</span>{{end}}
+        </p>
+        {{- end}}
+      </td></tr>
+    </table>
+    {{- end}}
     {{- if .MoreIssues}}
     <p class="wfm-muted" style="margin:20px 0 0;font-size:13px;line-height:20px;color:#5d6573;">And {{.MoreIssues}} more issue{{if gt .MoreIssues 1}}s{{end}}: <a class="wfm-link" href="{{.MoreURL}}" style="color:#2563eb;">see all notifications</a>.</p>
     {{- end}}

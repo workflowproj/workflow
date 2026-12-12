@@ -20,6 +20,10 @@ type Email struct {
 	Headline  string
 	Intro     []string
 	Issues    []IssueBlock
+	// Notices are updates that are not about an issue (licences), listed after the issues
+	// under NoticesTitle.
+	Notices      []Notice
+	NoticesTitle string
 	// MoreIssues counts issues left out of a long digest; MoreURL lists everything.
 	MoreIssues int
 	MoreURL    string
@@ -47,6 +51,11 @@ type IssueBlock struct {
 	MoreEvents                 int
 	// Open adds a per-issue link (digests; single-issue emails have the button instead).
 	Open bool
+}
+
+// Notice is one update that is not about an issue: what it says and where it leads.
+type Notice struct {
+	Title, Body, URL, When string
 }
 
 // Event is one notification.
@@ -159,6 +168,22 @@ func (e Email) text() string {
 			line()
 			line("Open ", is.Key, ": ", is.URL)
 		}
+	}
+	if len(e.Notices) > 0 && e.NoticesTitle != "" {
+		line()
+		line(e.NoticesTitle)
+	}
+	for _, n := range e.Notices {
+		line()
+		if n.When != "" {
+			line(n.Title, " · ", n.When)
+		} else {
+			line(n.Title)
+		}
+		if n.Body != "" {
+			line(n.Body)
+		}
+		line(n.URL)
 	}
 	if e.MoreIssues > 0 {
 		line()

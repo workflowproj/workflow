@@ -22,7 +22,7 @@ import (
 
 // dmDefault are the kinds sent as direct messages unless a person turns them off: the ones
 // that are about them personally. The others are there to turn on.
-var dmDefault = []string{"assigned", "mentioned", "sla"}
+var dmDefault = []string{"assigned", "mentioned", "sla", "licences"}
 
 // DMKinds are the kinds of notification that can be sent as direct messages, in display
 // order: every kind except the customer portal's.

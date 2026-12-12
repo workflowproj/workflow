@@ -256,8 +256,11 @@ func (SlackCreated) InsertOpts() river.InsertOpts {
 // SlackNotify sends one in-app notification to its recipient as a direct message in Slack, if
 // they are in a connected workspace and want that kind there.
 type SlackNotify struct {
-	UserID  uuid.UUID  `json:"userId"`
-	IssueID uuid.UUID  `json:"issueId"`
+	UserID  uuid.UUID `json:"userId"`
+	IssueID uuid.UUID `json:"issueId"`
+	// Link is set instead of IssueID for a notification that is not about an issue: the path
+	// in the app it leads to.
+	Link    string     `json:"link,omitempty"`
 	ActorID *uuid.UUID `json:"actorId,omitempty"`
 	What    string     `json:"kind"` // the notification's kind ("assigned", "mentioned", ...)
 	Title   string     `json:"title"`

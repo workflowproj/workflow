@@ -7,10 +7,33 @@ package dbq
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
 )
+
+const countLicenceAttachments = `-- name: CountLicenceAttachments :one
+SELECT count(*)::int FROM licence_attachments WHERE licence_id = $1
+`
+
+func (q *Queries) CountLicenceAttachments(ctx context.Context, licenceID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countLicenceAttachments, licenceID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countLicenceComments = `-- name: CountLicenceComments :one
+SELECT count(*)::int FROM licence_comments WHERE licence_id = $1
+`
+
+func (q *Queries) CountLicenceComments(ctx context.Context, licenceID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countLicenceComments, licenceID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
 
 const countLicenceSeats = `-- name: CountLicenceSeats :one
 SELECT count(*)::int FROM licence_seats WHERE licence_id = $1
@@ -120,6 +143,68 @@ func (q *Queries) CreateLicence(ctx context.Context, arg CreateLicenceParams) (L
 	return i, err
 }
 
+const createLicenceAttachment = `-- name: CreateLicenceAttachment :one
+INSERT INTO licence_attachments (licence_id, uploader_id, filename, content_type, size_bytes, object_key)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, licence_id, uploader_id, filename, content_type, size_bytes, object_key, created_at
+`
+
+type CreateLicenceAttachmentParams struct {
+	LicenceID   uuid.UUID
+	UploaderID  *uuid.UUID
+	Filename    string
+	ContentType string
+	SizeBytes   int64
+	ObjectKey   string
+}
+
+func (q *Queries) CreateLicenceAttachment(ctx context.Context, arg CreateLicenceAttachmentParams) (LicenceAttachment, error) {
+	row := q.db.QueryRow(ctx, createLicenceAttachment,
+		arg.LicenceID,
+		arg.UploaderID,
+		arg.Filename,
+		arg.ContentType,
+		arg.SizeBytes,
+		arg.ObjectKey,
+	)
+	var i LicenceAttachment
+	err := row.Scan(
+		&i.ID,
+		&i.LicenceID,
+		&i.UploaderID,
+		&i.Filename,
+		&i.ContentType,
+		&i.SizeBytes,
+		&i.ObjectKey,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const createLicenceComment = `-- name: CreateLicenceComment :one
+INSERT INTO licence_comments (licence_id, author_id, body) VALUES ($1, $2, $3) RETURNING id, licence_id, author_id, body, edited_at, created_at
+`
+
+type CreateLicenceCommentParams struct {
+	LicenceID uuid.UUID
+	AuthorID  *uuid.UUID
+	Body      string
+}
+
+func (q *Queries) CreateLicenceComment(ctx context.Context, arg CreateLicenceCommentParams) (LicenceComment, error) {
+	row := q.db.QueryRow(ctx, createLicenceComment, arg.LicenceID, arg.AuthorID, arg.Body)
+	var i LicenceComment
+	err := row.Scan(
+		&i.ID,
+		&i.LicenceID,
+		&i.AuthorID,
+		&i.Body,
+		&i.EditedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const createLicenceSeat = `-- name: CreateLicenceSeat :one
 INSERT INTO licence_seats (licence_id, user_id, holder_name, holder_email, note, assigned_by)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -159,17 +244,21 @@ func (q *Queries) CreateLicenceSeat(ctx context.Context, arg CreateLicenceSeatPa
 }
 
 const createLinkNotification = `-- name: CreateLinkNotification :exec
-INSERT INTO notifications (user_id, kind, title, body, link) VALUES ($1, $2, $3, $4, $5)
+INSERT INTO notifications (user_id, kind, title, body, link, actor_id, email_delivery)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type CreateLinkNotificationParams struct {
-	UserID uuid.UUID
-	Kind   string
-	Title  string
-	Body   string
-	Link   string
+	UserID        uuid.UUID
+	Kind          string
+	Title         string
+	Body          string
+	Link          string
+	ActorID       *uuid.UUID
+	EmailDelivery *string
 }
 
+// A notification about something other than an issue; link is where it leads.
 func (q *Queries) CreateLinkNotification(ctx context.Context, arg CreateLinkNotificationParams) error {
 	_, err := q.db.Exec(ctx, createLinkNotification,
 		arg.UserID,
@@ -177,6 +266,8 @@ func (q *Queries) CreateLinkNotification(ctx context.Context, arg CreateLinkNoti
 		arg.Title,
 		arg.Body,
 		arg.Link,
+		arg.ActorID,
+		arg.EmailDelivery,
 	)
 	return err
 }
@@ -187,6 +278,24 @@ DELETE FROM licences WHERE id = $1
 
 func (q *Queries) DeleteLicence(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteLicence, id)
+	return err
+}
+
+const deleteLicenceAttachment = `-- name: DeleteLicenceAttachment :exec
+DELETE FROM licence_attachments WHERE id = $1
+`
+
+func (q *Queries) DeleteLicenceAttachment(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteLicenceAttachment, id)
+	return err
+}
+
+const deleteLicenceComment = `-- name: DeleteLicenceComment :exec
+DELETE FROM licence_comments WHERE id = $1
+`
+
+func (q *Queries) DeleteLicenceComment(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteLicenceComment, id)
 	return err
 }
 
@@ -238,6 +347,44 @@ func (q *Queries) GetLicence(ctx context.Context, id uuid.UUID) (Licence, error)
 	return i, err
 }
 
+const getLicenceAttachment = `-- name: GetLicenceAttachment :one
+SELECT id, licence_id, uploader_id, filename, content_type, size_bytes, object_key, created_at FROM licence_attachments WHERE id = $1
+`
+
+func (q *Queries) GetLicenceAttachment(ctx context.Context, id uuid.UUID) (LicenceAttachment, error) {
+	row := q.db.QueryRow(ctx, getLicenceAttachment, id)
+	var i LicenceAttachment
+	err := row.Scan(
+		&i.ID,
+		&i.LicenceID,
+		&i.UploaderID,
+		&i.Filename,
+		&i.ContentType,
+		&i.SizeBytes,
+		&i.ObjectKey,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getLicenceComment = `-- name: GetLicenceComment :one
+SELECT id, licence_id, author_id, body, edited_at, created_at FROM licence_comments WHERE id = $1
+`
+
+func (q *Queries) GetLicenceComment(ctx context.Context, id uuid.UUID) (LicenceComment, error) {
+	row := q.db.QueryRow(ctx, getLicenceComment, id)
+	var i LicenceComment
+	err := row.Scan(
+		&i.ID,
+		&i.LicenceID,
+		&i.AuthorID,
+		&i.Body,
+		&i.EditedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getLicenceSeat = `-- name: GetLicenceSeat :one
 SELECT id, licence_id, user_id, holder_name, holder_email, note, assigned_by, assigned_at FROM licence_seats WHERE id = $1
 `
@@ -256,6 +403,84 @@ func (q *Queries) GetLicenceSeat(ctx context.Context, id uuid.UUID) (LicenceSeat
 		&i.AssignedAt,
 	)
 	return i, err
+}
+
+const licenceAttachmentKeys = `-- name: LicenceAttachmentKeys :many
+SELECT object_key FROM licence_attachments WHERE licence_id = $1
+`
+
+// Where the files of one licence are stored, to delete them with it.
+func (q *Queries) LicenceAttachmentKeys(ctx context.Context, licenceID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, licenceAttachmentKeys, licenceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var object_key string
+		if err := rows.Scan(&object_key); err != nil {
+			return nil, err
+		}
+		items = append(items, object_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const licenceHistory = `-- name: LicenceHistory :many
+SELECT e.id, e.action, e.actor_id, e.actor_type, e.data, e.created_at, coalesce(u.display_name, '')::text AS actor_name
+FROM audit_events e
+LEFT JOIN users u ON u.id = e.actor_id
+WHERE e.target_type = 'licence' AND e.target_id = $1::text
+ORDER BY e.id DESC
+LIMIT $2
+`
+
+type LicenceHistoryParams struct {
+	LicenceID string
+	Lim       int32
+}
+
+type LicenceHistoryRow struct {
+	ID        int64
+	Action    string
+	ActorID   *uuid.UUID
+	ActorType string
+	Data      json.RawMessage
+	CreatedAt time.Time
+	ActorName string
+}
+
+// A licence's audit entries, newest first.
+func (q *Queries) LicenceHistory(ctx context.Context, arg LicenceHistoryParams) ([]LicenceHistoryRow, error) {
+	rows, err := q.db.Query(ctx, licenceHistory, arg.LicenceID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LicenceHistoryRow{}
+	for rows.Next() {
+		var i LicenceHistoryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Action,
+			&i.ActorID,
+			&i.ActorType,
+			&i.Data,
+			&i.CreatedAt,
+			&i.ActorName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const licencesDueForReminder = `-- name: LicencesDueForReminder :many
@@ -324,6 +549,110 @@ func (q *Queries) LicencesDueForReminder(ctx context.Context, arg LicencesDueFor
 			&i.ProjectKey,
 			&i.ProjectName,
 			&i.DueDate,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLicenceAttachments = `-- name: ListLicenceAttachments :many
+SELECT a.id, a.licence_id, a.uploader_id, a.filename, a.content_type, a.size_bytes, a.object_key, a.created_at, coalesce(u.display_name, '')::text AS uploader_name, coalesce(u.email, '')::text AS uploader_email
+FROM licence_attachments a
+LEFT JOIN users u ON u.id = a.uploader_id
+WHERE a.licence_id = $1
+ORDER BY a.created_at, a.id
+`
+
+type ListLicenceAttachmentsRow struct {
+	ID            uuid.UUID
+	LicenceID     uuid.UUID
+	UploaderID    *uuid.UUID
+	Filename      string
+	ContentType   string
+	SizeBytes     int64
+	ObjectKey     string
+	CreatedAt     time.Time
+	UploaderName  string
+	UploaderEmail string
+}
+
+func (q *Queries) ListLicenceAttachments(ctx context.Context, licenceID uuid.UUID) ([]ListLicenceAttachmentsRow, error) {
+	rows, err := q.db.Query(ctx, listLicenceAttachments, licenceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLicenceAttachmentsRow{}
+	for rows.Next() {
+		var i ListLicenceAttachmentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.LicenceID,
+			&i.UploaderID,
+			&i.Filename,
+			&i.ContentType,
+			&i.SizeBytes,
+			&i.ObjectKey,
+			&i.CreatedAt,
+			&i.UploaderName,
+			&i.UploaderEmail,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLicenceComments = `-- name: ListLicenceComments :many
+SELECT c.id, c.licence_id, c.author_id, c.body, c.edited_at, c.created_at, coalesce(u.display_name, '')::text AS author_name, coalesce(u.email, '')::text AS author_email,
+    coalesce(u.kind, 'human')::text AS author_kind
+FROM licence_comments c
+LEFT JOIN users u ON u.id = c.author_id
+WHERE c.licence_id = $1
+ORDER BY c.created_at, c.id
+LIMIT 2000
+`
+
+type ListLicenceCommentsRow struct {
+	ID          uuid.UUID
+	LicenceID   uuid.UUID
+	AuthorID    *uuid.UUID
+	Body        string
+	EditedAt    *time.Time
+	CreatedAt   time.Time
+	AuthorName  string
+	AuthorEmail string
+	AuthorKind  string
+}
+
+func (q *Queries) ListLicenceComments(ctx context.Context, licenceID uuid.UUID) ([]ListLicenceCommentsRow, error) {
+	rows, err := q.db.Query(ctx, listLicenceComments, licenceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLicenceCommentsRow{}
+	for rows.Next() {
+		var i ListLicenceCommentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.LicenceID,
+			&i.AuthorID,
+			&i.Body,
+			&i.EditedAt,
+			&i.CreatedAt,
+			&i.AuthorName,
+			&i.AuthorEmail,
+			&i.AuthorKind,
 		); err != nil {
 			return nil, err
 		}
@@ -517,6 +846,57 @@ func (q *Queries) MarkLicenceReminder(ctx context.Context, arg MarkLicenceRemind
 	return result.RowsAffected(), nil
 }
 
+const projectLicenceAttachmentKeys = `-- name: ProjectLicenceAttachmentKeys :many
+SELECT a.object_key FROM licence_attachments a JOIN licences l ON l.id = a.licence_id WHERE l.project_id = $1
+`
+
+func (q *Queries) ProjectLicenceAttachmentKeys(ctx context.Context, projectID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, projectLicenceAttachmentKeys, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var object_key string
+		if err := rows.Scan(&object_key); err != nil {
+			return nil, err
+		}
+		items = append(items, object_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recentLinkNotificationExists = `-- name: RecentLinkNotificationExists :one
+SELECT EXISTS (
+    SELECT 1 FROM notifications
+    WHERE user_id = $1 AND issue_id IS NULL AND link = $2 AND kind = $3 AND title = $4
+      AND created_at > now() - interval '1 day'
+)
+`
+
+type RecentLinkNotificationExistsParams struct {
+	UserID uuid.UUID
+	Link   string
+	Kind   string
+	Title  string
+}
+
+func (q *Queries) RecentLinkNotificationExists(ctx context.Context, arg RecentLinkNotificationExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, recentLinkNotificationExists,
+		arg.UserID,
+		arg.Link,
+		arg.Kind,
+		arg.Title,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const setProjectLicences = `-- name: SetProjectLicences :one
 UPDATE projects SET licences = $1, updated_at = now() WHERE id = $2 RETURNING id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by, licences
 `
@@ -639,6 +1019,29 @@ func (q *Queries) UpdateLicence(ctx context.Context, arg UpdateLicenceParams) (L
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateLicenceComment = `-- name: UpdateLicenceComment :one
+UPDATE licence_comments SET body = $1, edited_at = now() WHERE id = $2 RETURNING id, licence_id, author_id, body, edited_at, created_at
+`
+
+type UpdateLicenceCommentParams struct {
+	Body string
+	ID   uuid.UUID
+}
+
+func (q *Queries) UpdateLicenceComment(ctx context.Context, arg UpdateLicenceCommentParams) (LicenceComment, error) {
+	row := q.db.QueryRow(ctx, updateLicenceComment, arg.Body, arg.ID)
+	var i LicenceComment
+	err := row.Scan(
+		&i.ID,
+		&i.LicenceID,
+		&i.AuthorID,
+		&i.Body,
+		&i.EditedAt,
+		&i.CreatedAt,
 	)
 	return i, err
 }

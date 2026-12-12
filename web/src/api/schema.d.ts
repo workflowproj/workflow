@@ -2379,6 +2379,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/licences/{licenceId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What happened to a licence, newest first
+         * @description For anyone who can see the licence: when it was added, each change field by field, seats
+         *     handed out and taken back, files added and removed. A licence key's value is never part
+         *     of it. Entries for someone looking at the key (`licence.key.reveal`) are only listed for
+         *     people with licence.manage.
+         */
+        get: operations["listLicenceHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/licences/{licenceId}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The comments on a licence, oldest first */
+        get: operations["listLicenceComments"];
+        put?: never;
+        /**
+         * Comment on a licence (needs issue.comment in its project)
+         * @description The licence's owner is notified, unless they wrote the comment.
+         */
+        post: operations["createLicenceComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/licences/{licenceId}/comments/{commentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a comment on a licence (your own, or any with licence.manage) */
+        delete: operations["deleteLicenceComment"];
+        options?: never;
+        head?: never;
+        /** Edit your own comment on a licence */
+        patch: operations["updateLicenceComment"];
+        trace?: never;
+    };
+    "/licences/{licenceId}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep a file with a licence, e.g. the contract or an invoice (needs licence.manage)
+         * @description One file per request, in the `file` part. The size limit is the one of issue attachments.
+         */
+        post: operations["uploadLicenceAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/licence-attachments/{attachmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A file kept with a licence, for anyone who can see the licence */
+        get: operations["downloadLicenceAttachment"];
+        put?: never;
+        post?: never;
+        /** Remove a file from a licence (needs licence.manage) */
+        delete: operations["deleteLicenceAttachment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bulk-operations": {
         parameters: {
             query?: never;
@@ -5556,12 +5656,70 @@ export interface components {
             keyHint: string;
             /** @description Whether the caller may change the licence and see its key */
             canManage: boolean;
+            /** @description Whether the caller may comment on the licence */
+            canComment: boolean;
             /** @description Seat holders; only on a single licence */
             seats?: components["schemas"]["LicenceSeat"][];
+            /** @description Files kept with the licence; only on a single licence */
+            attachments?: components["schemas"]["LicenceAttachment"][];
+            /** @description Only on a single licence */
+            commentCount?: number;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        LicenceAttachment: {
+            /** Format: uuid */
+            id: string;
+            filename: string;
+            contentType: string;
+            /** Format: int64 */
+            size: number;
+            uploader?: components["schemas"]["User"];
+            /** Format: date-time */
+            createdAt: string;
+            url: string;
+        };
+        LicenceComment: {
+            /** Format: uuid */
+            id: string;
+            author?: components["schemas"]["User"];
+            /** @description Markdown */
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            editedAt?: string;
+            canEdit: boolean;
+            canDelete: boolean;
+        };
+        LicenceCommentInput: {
+            body: string;
+        };
+        LicenceHistoryEntry: {
+            /** Format: int64 */
+            id: number;
+            /**
+             * @description licence.create, licence.update, licence.seat.assign, licence.seat.remove,
+             *     licence.attachment.add, licence.attachment.remove or licence.key.reveal
+             */
+            action: string;
+            actor?: components["schemas"]["User"];
+            /** @description user */
+            actorType: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description licence.update: the fields that changed */
+            changes: components["schemas"]["LicenceChange"][];
+            /** @description The seat holder or the file an entry is about */
+            detail: string;
+        };
+        LicenceChange: {
+            /** @description A field of the licence; "owner" holds names, "notes" no values and "key" only set or removed */
+            field: string;
+            from: string;
+            to: string;
         };
         LicenceSeat: {
             /** Format: uuid */
@@ -11519,6 +11677,216 @@ export interface operations {
                         key: string;
                     };
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listLicenceHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                licenceId: components["parameters"]["LicenceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description History */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["LicenceHistoryEntry"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listLicenceComments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                licenceId: components["parameters"]["LicenceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Comments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["LicenceComment"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createLicenceComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                licenceId: components["parameters"]["LicenceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LicenceCommentInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicenceComment"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteLicenceComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                licenceId: components["parameters"]["LicenceId"];
+                commentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateLicenceComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                licenceId: components["parameters"]["LicenceId"];
+                commentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LicenceCommentInput"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicenceComment"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    uploadLicenceAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                licenceId: components["parameters"]["LicenceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Uploaded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicenceAttachment"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    downloadLicenceAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachmentId: components["parameters"]["AttachmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File content */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Redirect to a pre-signed object storage URL */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteLicenceAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachmentId: components["parameters"]["AttachmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };
