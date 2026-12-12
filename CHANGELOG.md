@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.8.0](https://github.com/workflowproj/workflow/compare/v0.7.0...v0.8.0) (2026-12-12)
+
+
+### Features
+
+* branding for the site, projects and help centres ([#87](https://github.com/workflowproj/workflow/issues/87)) ([ee6ef63](https://github.com/workflowproj/workflow/commit/ee6ef638b3974f0e1a56abf5c91dc8f063e14886))
+* licence comments, attachments, history, reminder settings and MCP tools ([#83](https://github.com/workflowproj/workflow/issues/83)) ([17dd8a4](https://github.com/workflowproj/workflow/commit/17dd8a4f4871b37cea4804b870b2546557e83f2a))
+* **service-desk:** HR and general desks, per-desk wording and confidential request types ([#86](https://github.com/workflowproj/workflow/issues/86)) ([147c571](https://github.com/workflowproj/workflow/commit/147c5718247f1fe616c67106c822fa85de55208c))
+
+
+### Bug Fixes
+
+* **deps:** bump xyflow/react to 13.0.3 and the k3d Keycloak image to 26.8.2-4 ([#85](https://github.com/workflowproj/workflow/issues/85)) ([c6b40f2](https://github.com/workflowproj/workflow/commit/c6b40f2c237be695b05ad7a932c0cf892bd7ff54))
+
 ## [0.7.0](https://github.com/workflowproj/workflow/compare/v0.6.0...v0.7.0) (2026-12-12)
 
 
