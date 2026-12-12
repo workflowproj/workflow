@@ -98,7 +98,8 @@ internal ingress, like the UI and API; assistants must be able to reach that add
 | `get_board` | a board's columns and issues (the active sprint on a Scrum board) |
 | `get_sprint_report` | a sprint's commitment, completion, scope change and day-by-day burndown |
 | `get_programme` | a programme's roadmap: its initiatives with the team epics under them, progress, forecasts and flags, and team epics under no initiative ([programmes.md](programmes.md)) |
-| `list_licences` | software licences in the projects you can browse: seats, costs per currency, renewals ([licences.md](licences.md)); never licence keys |
+| `list_licences` | software licences in the projects you can browse, each with its id: seats, costs per currency, renewals ([licences.md](licences.md)); never licence keys |
+| `get_licence` | one licence in full: seats and who holds them, cost, contract dates, owner, notes, files and comments; never its key |
 | `get_metrics` | `summary`, `breakdown`, `cycle_time`, `created_resolved`, `cumulative_flow` or `velocity` over projects and a query |
 | `find_users` | people by name or email |
 | `create_issue` | create an issue (type, summary, Markdown description, priority, assignee by email or `me`, parent, labels, points, sprint, dates, custom `fields` by key such as a risk's `risk_likelihood` and `risk_impact`) |
@@ -107,6 +108,10 @@ internal ingress, like the UI and API; assistants must be able to reach that add
 | `add_comment` | comment (Markdown, where `[@Name](mention:<user id>)` [mentions](notifications.md#mentions) someone); on service requests an internal note unless `visibility` is `public` (a reply the customer is emailed) |
 | `log_work` | log time spent (`2h`, `1d 4h`), when it was done, a description; the remaining estimate goes down by the time logged unless `remainingEstimate` sets it or `leaveEstimate` keeps it |
 | `link_issues` | `blocks`, `relates`, `duplicates`, `clones`, `mitigates` (work → risk), `implements` (work → decision) or `supersedes` (decision → decision), or the inward wording (`is mitigated by`, …); see [risks-decisions.md](risks-decisions.md) |
+
+| `create_licence`, `update_licence` | add a licence to a project's register or change one (needs `licence.manage` there); `clear` empties a date, the owner or a seat count. There is no field for a licence key: keys are set in the app |
+| `assign_licence_seat`, `remove_licence_seat` | give someone a seat of a licence for named people (a person with an account, or a name) and take it back |
+| `comment_on_licence` | comment on a licence (Markdown); its owner is notified |
 
 Read tools are annotated read-only; nothing deletes. An app you allowed only to read is offered
 only the read tools. Errors (the position of a query error, a validator refusing a transition, a

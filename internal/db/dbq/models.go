@@ -481,6 +481,26 @@ type Licence struct {
 	UpdatedAt      time.Time
 }
 
+type LicenceAttachment struct {
+	ID          uuid.UUID
+	LicenceID   uuid.UUID
+	UploaderID  *uuid.UUID
+	Filename    string
+	ContentType string
+	SizeBytes   int64
+	ObjectKey   string
+	CreatedAt   time.Time
+}
+
+type LicenceComment struct {
+	ID        uuid.UUID
+	LicenceID uuid.UUID
+	AuthorID  *uuid.UUID
+	Body      string
+	EditedAt  *time.Time
+	CreatedAt time.Time
+}
+
 type LicenceReminder struct {
 	LicenceID  uuid.UUID
 	DueDate    time.Time

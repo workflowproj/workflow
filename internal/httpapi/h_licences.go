@@ -46,7 +46,7 @@ func (s *Server) licenceView(ctx context.Context, l licences.Licence, users map[
 		YearlyCost: l.Costs.Yearly, MonthlyCost: l.Costs.Monthly, OneTimeCost: l.Costs.OneTime, UnusedYearlyCost: l.Costs.UnusedYearly,
 		StartDate: apiDate(r.StartDate), EndDate: apiDate(r.EndDate), RenewalDate: apiDate(r.RenewalDate), AutoRenew: r.AutoRenew,
 		NoticeDays: int(r.NoticeDays), NoticeBy: apiDate(l.Costs.NoticeBy), CostCentre: r.CostCentre, Reference: r.Reference, ContractUrl: r.ContractUrl,
-		HasKey: r.KeyEnc != "", KeyHint: r.KeyHint, CanManage: l.CanManage, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		HasKey: r.KeyEnc != "", KeyHint: r.KeyHint, CanManage: l.CanManage, CanComment: l.CanComment, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 	if r.OwnerID != nil {
 		if _, ok := users[*r.OwnerID]; !ok {
@@ -93,6 +93,28 @@ func (s *Server) licenceDetail(ctx context.Context, id uuid.UUID) (api.Licence, 
 		out = append(out, sv)
 	}
 	v.Seats = &out
+	files, err := s.Licences.Attachments(ctx, a, id)
+	if err != nil {
+		return api.Licence{}, err
+	}
+	atts := []api.LicenceAttachment{}
+	for _, f := range files {
+		var uploader *api.User
+		if f.UploaderID != nil && f.UploaderName != "" {
+			uploader = &api.User{Id: *f.UploaderID, DisplayName: f.UploaderName, Email: f.UploaderEmail, Kind: api.UserKindHuman}
+		}
+		atts = append(atts, api.LicenceAttachment{
+			Id: f.ID, Filename: f.Filename, ContentType: f.ContentType, Size: f.SizeBytes, CreatedAt: f.CreatedAt, Uploader: uploader,
+			Url: "/api/v1/licence-attachments/" + f.ID.String(),
+		})
+	}
+	v.Attachments = &atts
+	n, err := s.Q.CountLicenceComments(ctx, id)
+	if err != nil {
+		return api.Licence{}, err
+	}
+	count := int(n)
+	v.CommentCount = &count
 	return v, nil
 }
 

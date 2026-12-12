@@ -185,7 +185,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, pool *pgxpoo
 	a.SCM = scm.NewService(pool, box, cfg, a.Tracker, enq, log.With("module", "scm"))
 	a.Automation = automation.New(pool, a.Tracker, eval, enq, box, cfg, log.With("module", "automation"))
 	a.Notify = notify.New(pool, enq, a.Mailer, box, cfg, log.With("module", "notify"))
-	a.Licences = licences.New(pool, a.Tracker, enq, box, cfg, log.With("module", "licences"))
+	a.Licences = licences.New(pool, a.Tracker, a.Notify, enq, box, cfg, log.With("module", "licences"))
 	a.Slack = slackapp.New(pool, a.Tracker, a.Automation, enq, box, cfg, log.With("module", "slack"))
 	a.ServiceDesk = servicedesk.New(pool, a.Tracker, a.Notify, nil, enq, cfg, log.With("module", "service-desk"))
 	a.Tracker.AfterCreateProject, a.Tracker.OnEvent, a.Tracker.SLACalendars = a.ServiceDesk.ProjectCreated, a.ServiceDesk.OnEvent, a.ServiceDesk.Calendars

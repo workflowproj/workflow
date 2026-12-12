@@ -63,3 +63,61 @@ export function useLicenceMutations() {
 
 /** revealKey fetches a licence's key; every call is recorded in the audit log. */
 export const revealKey = (id: string) => unwrap(api.POST("/licences/{licenceId}/key/reveal", path(id))).then((r) => r.key);
+
+export type LicenceComment = Schemas["LicenceComment"];
+export type LicenceAttachment = Schemas["LicenceAttachment"];
+
+/** The comments on a licence, oldest first. */
+export const licenceCommentsQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["licences", "one", id, "comments"],
+    queryFn: () => unwrap(api.GET("/licences/{licenceId}/comments", path(id))).then((r) => r.items),
+    staleTime: 15_000,
+  });
+
+/** What happened to a licence, newest first. */
+export const licenceHistoryQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["licences", "one", id, "history"],
+    queryFn: () => unwrap(api.GET("/licences/{licenceId}/history", path(id))).then((r) => r.items),
+    staleTime: 15_000,
+  });
+
+/** useLicenceCollab are the changes to one licence's comments and files; each refreshes that licence. */
+export function useLicenceCollab(id: string) {
+  const qc = useQueryClient();
+  const refresh = () => qc.invalidateQueries({ queryKey: ["licences", "one", id] });
+  const comment = useMutation({
+    mutationFn: (body: string) => unwrap(api.POST("/licences/{licenceId}/comments", { ...path(id), body: { body } })),
+    onSuccess: refresh,
+  });
+  const editComment = useMutation({
+    mutationFn: ({ commentId, body }: { commentId: string; body: string }) =>
+      unwrap(api.PATCH("/licences/{licenceId}/comments/{commentId}", { params: { path: { licenceId: id, commentId } }, body: { body } })),
+    onSuccess: refresh,
+  });
+  const deleteComment = useMutation({
+    mutationFn: (commentId: string) => unwrap(api.DELETE("/licences/{licenceId}/comments/{commentId}", { params: { path: { licenceId: id, commentId } } })),
+    onSuccess: refresh,
+  });
+  const attach = useMutation({
+    mutationFn: (file: File) =>
+      unwrap(
+        api.POST("/licences/{licenceId}/attachments", {
+          ...path(id),
+          body: { file: file as unknown as string },
+          bodySerializer: () => {
+            const fd = new FormData();
+            fd.append("file", file, file.name);
+            return fd;
+          },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+  const deleteAttachment = useMutation({
+    mutationFn: (attachmentId: string) => unwrap(api.DELETE("/licence-attachments/{attachmentId}", { params: { path: { attachmentId } } })),
+    onSuccess: refresh,
+  });
+  return { comment, editComment, deleteComment, attach, deleteAttachment };
+}

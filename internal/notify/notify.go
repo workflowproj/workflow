@@ -53,6 +53,7 @@ var Kinds = []Kind{
 	{Key: "transitioned", Label: "Status changes", Description: "Issues you report, are assigned to or watch move to another status.", Noun: "status changes", Default: Digest},
 	{Key: "automation", Label: "Automation", Description: "Automation rules that notify you about an issue.", Noun: "automation updates", Default: Digest},
 	{Key: "sla", Label: "SLA breaches", Description: "A service request assigned to you misses an SLA goal.", Noun: "SLA breaches", Default: Immediate},
+	{Key: "licences", Label: "Licences", Description: "Renewal reminders and comments on software licences you own.", Noun: "licences", Default: Immediate},
 	{Key: "requests", Label: "My requests", Description: "Replies and status changes on service requests you raised or that are shared with you.", Noun: "your requests", Default: Immediate, Portal: true},
 	{Key: "approvals", Label: "Approvals", Description: "Someone asks for your approval on a service request.", Noun: "approval requests", Default: Immediate, Portal: true},
 }
@@ -174,9 +175,9 @@ func (s Settings) DigestDue(oldest, now time.Time) bool {
 	return !oldest.After(s.digestSlot(now))
 }
 
-// DeliveryFor decides, as a notification is created, how it is emailed: Immediate, Digest or ""
-// (not at all). Notifications without an issue, deactivated people, service accounts and paused
-// settings get no email.
+// DeliveryFor decides, as a notification about an issue is created, how it is emailed:
+// Immediate, Digest or "" (not at all). Deactivated people, service accounts and paused settings
+// get no email. Notifications that are not about an issue go through Service.Post instead.
 func DeliveryFor(r dbq.EmailRecipientRow, kind string, hasIssue bool) string {
 	if !hasIssue || !r.Active || r.DeletedAt != nil || r.Kind != "human" || r.Email == "" {
 		return ""

@@ -1,3 +1,4 @@
+import type { Schemas } from "@/api/client";
 import type { Licence, LicenceSummary, LicenceTotal } from "./api";
 
 export const statusLabels: Record<Licence["status"], string> = { active: "Active", trial: "Trial", cancelled: "Cancelled", expired: "Expired" };
@@ -137,4 +138,72 @@ export function groupLicences(items: Licence[], by: "project" | "vendor" | undef
     g.items.push(l);
   }
   return [...groups.values()].sort((a, b) => (a.key === "" ? 1 : b.key === "" ? -1 : a.label.localeCompare(b.label, undefined, { sensitivity: "base" })));
+}
+
+export type HistoryEntry = Schemas["LicenceHistoryEntry"];
+export type LicenceChange = Schemas["LicenceChange"];
+
+const fieldLabels: Record<string, string> = {
+  name: "Name", vendor: "Vendor", status: "Status", owner: "Owner", model: "Licensed to", seatsPurchased: "Seats purchased", seatsInUse: "Seats in use",
+  cost: "Cost", currency: "Currency", costBasis: "Cost is", billingPeriod: "Billed", startDate: "Start date", endDate: "End date", renewalDate: "Renewal date",
+  autoRenew: "Renews by itself", noticeDays: "Notice period (days)", costCentre: "Cost centre", reference: "PO / contract no.", contractUrl: "Contract link",
+  notes: "Notes", key: "Licence key",
+};
+const basisLabels: Record<string, string> = { per_seat: "per seat", total: "in total" };
+const billedLabels: Record<string, string> = { monthly: "monthly", quarterly: "quarterly", annual: "yearly", one_time: "one-time" };
+
+function changeValue(field: string, v: string): string {
+  if (v === "") return "";
+  switch (field) {
+    case "status":
+      return statusLabels[v as Licence["status"]] ?? v;
+    case "model":
+      return modelLabels[v as Licence["model"]] ?? v;
+    case "costBasis":
+      return basisLabels[v] ?? v;
+    case "billingPeriod":
+      return billedLabels[v] ?? v;
+    case "autoRenew":
+      return v === "true" ? "yes" : "no";
+    case "startDate":
+    case "endDate":
+    case "renewalDate":
+      return dateFmt.format(new Date(`${v}T00:00:00Z`));
+  }
+  return v;
+}
+
+const dateFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+/** changeText says what one changed field went from and to, e.g. "Status: Active → Trial". */
+export function changeText(c: LicenceChange): string {
+  const label = fieldLabels[c.field] ?? c.field;
+  if (c.field === "notes") return `${label} edited`;
+  if (c.field === "key") return `${label} ${c.to === "removed" ? "removed" : "set"}`;
+  const from = changeValue(c.field, c.from);
+  const to = changeValue(c.field, c.to);
+  if (from === "") return `${label} set to ${to}`;
+  if (to === "") return `${label} cleared (was ${from})`;
+  return `${label}: ${from} → ${to}`;
+}
+
+/** historyText says what a history entry did, after the name of who did it. */
+export function historyText(e: HistoryEntry): string {
+  switch (e.action) {
+    case "licence.create":
+      return "added the licence";
+    case "licence.update":
+      return e.changes.length === 1 ? "changed 1 field" : `changed ${e.changes.length} fields`;
+    case "licence.seat.assign":
+      return `gave ${e.detail || "someone"} a seat`;
+    case "licence.seat.remove":
+      return `took ${e.detail || "someone"}'s seat back`;
+    case "licence.attachment.add":
+      return `attached ${e.detail || "a file"}`;
+    case "licence.attachment.remove":
+      return `removed ${e.detail || "a file"}`;
+    case "licence.key.reveal":
+      return "looked at the licence key";
+  }
+  return e.action;
 }

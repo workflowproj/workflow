@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Licence } from "./api";
-import { daysUntil, filterLicences, groupLicences, renewalNote, sortLicences, summarise } from "./model";
+import { changeText, daysUntil, filterLicences, groupLicences, renewalNote, historyText, sortLicences, summarise } from "./model";
 
 const base: Licence = {
   id: "1", projectId: "p", projectKey: "IT", projectName: "IT", name: "Editor", vendor: "Acme", notes: "", status: "active", model: "named",
   cost: 10, currency: "GBP", costBasis: "per_seat", billingPeriod: "monthly", yearlyCost: 1200, monthlyCost: 100, oneTimeCost: 0, unusedYearlyCost: 360,
   seatsPurchased: 10, seatsUsed: 7, unusedSeats: 3, autoRenew: false, noticeDays: 0, costCentre: "", reference: "", contractUrl: "", hasKey: false,
-  keyHint: "", canManage: true, createdAt: "", updatedAt: "",
+  keyHint: "", canManage: true, canComment: true, createdAt: "", updatedAt: "",
 };
 const lic = (over: Partial<Licence>): Licence => ({ ...base, ...over });
 const today = "2027-01-01";
@@ -58,5 +58,19 @@ describe("licence model", () => {
     expect(sortLicences(items, { key: "cost", dir: 1 }).map((l) => l.name)).toEqual(["b", "C", "a"]);
     expect(groupLicences(items, "project").map((g) => [g.label, g.items.length])).toEqual([["DEV — Dev", 1], ["IT — IT", 2]]);
     expect(groupLicences(items, "vendor").map((g) => g.label)).toEqual(["acme", "Zed", "No vendor"]);
+  });
+
+  it("describes history entries", () => {
+    expect(changeText({ field: "status", from: "active", to: "trial" })).toBe("Status: Active → Trial");
+    expect(changeText({ field: "owner", from: "", to: "Ana" })).toBe("Owner set to Ana");
+    expect(changeText({ field: "seatsPurchased", from: "5", to: "" })).toBe("Seats purchased cleared (was 5)");
+    expect(changeText({ field: "renewalDate", from: "", to: "2031-03-01" })).toMatch(/^Renewal date set to .*2031/);
+    expect(changeText({ field: "notes", from: "", to: "" })).toBe("Notes edited");
+    expect(changeText({ field: "key", from: "", to: "set" })).toBe("Licence key set");
+    expect(changeText({ field: "autoRenew", from: "false", to: "true" })).toBe("Renews by itself: no → yes");
+    const entry = { id: 1, action: "licence.update", actorType: "user", createdAt: "", detail: "", changes: [{ field: "status", from: "active", to: "trial" }] };
+    expect(historyText(entry)).toBe("changed 1 field");
+    expect(historyText({ ...entry, action: "licence.seat.assign", detail: "Sam", changes: [] })).toBe("gave Sam a seat");
+    expect(historyText({ ...entry, action: "licence.attachment.add", detail: "contract.pdf", changes: [] })).toBe("attached contract.pdf");
   });
 });

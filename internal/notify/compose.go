@@ -156,7 +156,7 @@ func (s *Service) immediateEmail(r recipient, g *issueGroup) (mail.Message, erro
 }
 
 // digestEmail summarises everything since the last digest, most recently active issues first.
-func (s *Service) digestEmail(r recipient, groups []*issueGroup) (mail.Message, error) {
+func (s *Service) digestEmail(r recipient, groups []*issueGroup, notices []pending) (mail.Message, error) {
 	total := 0
 	for _, g := range groups {
 		total += len(g.events)
@@ -165,6 +165,12 @@ func (s *Service) digestEmail(r recipient, groups []*issueGroup) (mail.Message, 
 		return b.events[len(b.events)-1].CreatedAt.Compare(a.events[len(a.events)-1].CreatedAt)
 	})
 	summary := fmt.Sprintf("%d update%s on %d issue%s", total, plural(total), len(groups), plural(len(groups)))
+	switch {
+	case len(groups) == 0:
+		summary = fmt.Sprintf("%d update%s", len(notices), plural(len(notices)))
+	case len(notices) > 0:
+		summary += fmt.Sprintf(" and %d other update%s", len(notices), plural(len(notices)))
+	}
 	e := Email{
 		Brand:     s.Brand(),
 		Subject:   "Daily digest: " + summary,
@@ -199,6 +205,23 @@ func (s *Service) digestEmail(r recipient, groups []*issueGroup) (mail.Message, 
 		e.Issues = append(e.Issues, s.block(g, events, more, true))
 		if len(names) < 3 {
 			names = append(names, g.key+" "+g.issue.Summary)
+		}
+	}
+	e.NoticesTitle = "Other updates"
+	if kinds := kindsOf(notices); len(kinds) == 1 {
+		if k, ok := KindByKey(kinds[0]); ok {
+			e.NoticesTitle = k.Label
+		}
+	}
+	for i, n := range notices {
+		if i == digestMaxIssues {
+			break
+		}
+		e.Notices = append(e.Notices, Notice{
+			Title: n.Title, Body: Excerpt(strings.ReplaceAll(n.Body, "\n", " "), 300), URL: s.Cfg.PublicURL + n.Link, When: n.CreatedAt.In(r.loc).Format("Mon 15:04"),
+		})
+		if len(names) < 3 {
+			names = append(names, n.Title)
 		}
 	}
 	e.Preheader = strings.Join(names, " · ")

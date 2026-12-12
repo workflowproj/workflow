@@ -2866,6 +2866,147 @@ paths:
                 properties:
                   key: { type: string }
         default: { $ref: '#/components/responses/Problem' }
+  /licences/{licenceId}/history:
+    get:
+      operationId: listLicenceHistory
+      tags: [licences]
+      summary: What happened to a licence, newest first
+      description: |
+        For anyone who can see the licence: when it was added, each change field by field, seats
+        handed out and taken back, files added and removed. A licence key's value is never part
+        of it. Entries for someone looking at the key (`licence.key.reveal`) are only listed for
+        people with licence.manage.
+      parameters: [{ $ref: '#/components/parameters/LicenceId' }]
+      responses:
+        "200":
+          description: History
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/LicenceHistoryEntry' }
+        default: { $ref: '#/components/responses/Problem' }
+  /licences/{licenceId}/comments:
+    get:
+      operationId: listLicenceComments
+      tags: [licences]
+      summary: The comments on a licence, oldest first
+      parameters: [{ $ref: '#/components/parameters/LicenceId' }]
+      responses:
+        "200":
+          description: Comments
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/LicenceComment' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createLicenceComment
+      tags: [licences]
+      summary: Comment on a licence (needs issue.comment in its project)
+      description: The licence's owner is notified, unless they wrote the comment.
+      parameters: [{ $ref: '#/components/parameters/LicenceId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LicenceCommentInput' }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LicenceComment' }
+        default: { $ref: '#/components/responses/Problem' }
+  /licences/{licenceId}/comments/{commentId}:
+    patch:
+      operationId: updateLicenceComment
+      tags: [licences]
+      summary: Edit your own comment on a licence
+      parameters:
+        - { $ref: '#/components/parameters/LicenceId' }
+        - { name: commentId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LicenceCommentInput' }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LicenceComment' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteLicenceComment
+      tags: [licences]
+      summary: Delete a comment on a licence (your own, or any with licence.manage)
+      parameters:
+        - { $ref: '#/components/parameters/LicenceId' }
+        - { name: commentId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Deleted }
+        default: { $ref: '#/components/responses/Problem' }
+  /licences/{licenceId}/attachments:
+    post:
+      operationId: uploadLicenceAttachment
+      tags: [licences]
+      summary: Keep a file with a licence, e.g. the contract or an invoice (needs licence.manage)
+      description: One file per request, in the `file` part. The size limit is the one of issue attachments.
+      parameters: [{ $ref: '#/components/parameters/LicenceId' }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Uploaded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LicenceAttachment' }
+        default: { $ref: '#/components/responses/Problem' }
+  /licence-attachments/{attachmentId}:
+    get:
+      operationId: downloadLicenceAttachment
+      tags: [licences]
+      summary: A file kept with a licence, for anyone who can see the licence
+      parameters: [{ $ref: '#/components/parameters/AttachmentId' }]
+      responses:
+        "200":
+          description: File content
+          headers:
+            Content-Disposition: { schema: { type: string } }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "302":
+          description: Redirect to a pre-signed object storage URL
+          headers:
+            Location: { schema: { type: string } }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteLicenceAttachment
+      tags: [licences]
+      summary: Remove a file from a licence (needs licence.manage)
+      parameters: [{ $ref: '#/components/parameters/AttachmentId' }]
+      responses:
+        "204": { description: Deleted }
+        default: { $ref: '#/components/responses/Problem' }
   /bulk-operations:
     get:
       operationId: listBulkOperations
@@ -6141,7 +6282,7 @@ components:
       type: object
       required: [id, projectId, projectKey, projectName, name, vendor, notes, status, model, cost, currency, costBasis, billingPeriod,
                  yearlyCost, monthlyCost, oneTimeCost, unusedYearlyCost, autoRenew, noticeDays, costCentre, reference, contractUrl,
-                 hasKey, keyHint, canManage, createdAt, updatedAt]
+                 hasKey, keyHint, canManage, canComment, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         projectId: { type: string, format: uuid }
@@ -6177,12 +6318,70 @@ components:
         hasKey: { type: boolean }
         keyHint: { type: string, description: 'The end of the stored key, or "stored" for a short one' }
         canManage: { type: boolean, description: Whether the caller may change the licence and see its key }
+        canComment: { type: boolean, description: Whether the caller may comment on the licence }
         seats:
           type: array
           description: Seat holders; only on a single licence
           items: { $ref: '#/components/schemas/LicenceSeat' }
+        attachments:
+          type: array
+          description: Files kept with the licence; only on a single licence
+          items: { $ref: '#/components/schemas/LicenceAttachment' }
+        commentCount: { type: integer, description: Only on a single licence }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    LicenceAttachment:
+      type: object
+      required: [id, filename, contentType, size, createdAt, url]
+      properties:
+        id: { type: string, format: uuid }
+        filename: { type: string }
+        contentType: { type: string }
+        size: { type: integer, format: int64 }
+        uploader: { $ref: '#/components/schemas/User' }
+        createdAt: { type: string, format: date-time }
+        url: { type: string }
+    LicenceComment:
+      type: object
+      required: [id, body, createdAt, canEdit, canDelete]
+      properties:
+        id: { type: string, format: uuid }
+        author: { $ref: '#/components/schemas/User' }
+        body: { type: string, description: Markdown }
+        createdAt: { type: string, format: date-time }
+        editedAt: { type: string, format: date-time }
+        canEdit: { type: boolean }
+        canDelete: { type: boolean }
+    LicenceCommentInput:
+      type: object
+      required: [body]
+      properties:
+        body: { type: string, minLength: 1, maxLength: 50000 }
+    LicenceHistoryEntry:
+      type: object
+      required: [id, action, actorType, createdAt, changes, detail]
+      properties:
+        id: { type: integer, format: int64 }
+        action:
+          type: string
+          description: |
+            licence.create, licence.update, licence.seat.assign, licence.seat.remove,
+            licence.attachment.add, licence.attachment.remove or licence.key.reveal
+        actor: { $ref: '#/components/schemas/User' }
+        actorType: { type: string, description: user, token or system }
+        createdAt: { type: string, format: date-time }
+        changes:
+          type: array
+          description: 'licence.update: the fields that changed'
+          items: { $ref: '#/components/schemas/LicenceChange' }
+        detail: { type: string, description: The seat holder or the file an entry is about }
+    LicenceChange:
+      type: object
+      required: [field, from, to]
+      properties:
+        field: { type: string, description: 'A field of the licence; "owner" holds names, "notes" no values and "key" only set or removed' }
+        from: { type: string }
+        to: { type: string }
     LicenceSeat:
       type: object
       required: [id, name, email, note, assignedAt]

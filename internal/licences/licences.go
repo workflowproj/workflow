@@ -25,6 +25,7 @@ import (
 	"github.com/workflowproj/workflow/internal/db"
 	"github.com/workflowproj/workflow/internal/db/dbq"
 	"github.com/workflowproj/workflow/internal/jobs"
+	"github.com/workflowproj/workflow/internal/notify"
 	"github.com/workflowproj/workflow/internal/secure"
 	"github.com/workflowproj/workflow/internal/tracker"
 )
@@ -33,6 +34,7 @@ type Service struct {
 	Pool    *pgxpool.Pool
 	Q       *dbq.Queries
 	Tracker *tracker.Service
+	Notify  *notify.Service
 	Jobs    jobs.Enqueuer
 	Box     *secure.Box
 	Cfg     *config.Config
@@ -40,8 +42,8 @@ type Service struct {
 	Now     func() time.Time
 }
 
-func New(pool *pgxpool.Pool, tr *tracker.Service, enq jobs.Enqueuer, box *secure.Box, cfg *config.Config, log *slog.Logger) *Service {
-	return &Service{Pool: pool, Q: dbq.New(pool), Tracker: tr, Jobs: enq, Box: box, Cfg: cfg, Log: log, Now: time.Now}
+func New(pool *pgxpool.Pool, tr *tracker.Service, nt *notify.Service, enq jobs.Enqueuer, box *secure.Box, cfg *config.Config, log *slog.Logger) *Service {
+	return &Service{Pool: pool, Q: dbq.New(pool), Tracker: tr, Notify: nt, Jobs: enq, Box: box, Cfg: cfg, Log: log, Now: time.Now}
 }
 
 // today is the current day (UTC), as dates are stored.
@@ -55,6 +57,8 @@ type Licence struct {
 	Costs   Costs
 	// CanManage reports whether the reader may change it and see its key.
 	CanManage bool
+	// CanComment reports whether the reader may comment on it.
+	CanComment bool
 }
 
 // maxListed bounds one answer; registers are short lists.
@@ -245,7 +249,8 @@ func (s *Service) licence(ctx context.Context, actor *authz.Actor, id uuid.UUID,
 }
 
 func view(l dbq.Licence, p dbq.Project, holders int, access authz.Access) Licence {
-	return Licence{Row: l, Project: p, Holders: holders, Costs: CostsOf(l, holders), CanManage: access.Has(authz.LicenceManage) && !access.Archived()}
+	return Licence{Row: l, Project: p, Holders: holders, Costs: CostsOf(l, holders), CanManage: access.Has(authz.LicenceManage) && !access.Archived(),
+		CanComment: access.Has(authz.IssueComment) && !access.Archived()}
 }
 
 // List is a project's register.
@@ -408,16 +413,20 @@ func (s *Service) Update(ctx context.Context, actor *authz.Actor, id uuid.UUID, 
 		if out, err = q.UpdateLicence(ctx, params); err != nil {
 			return err
 		}
-		data := map[string]any{"name": out.Name}
-		if keyChanged {
-			data["key"] = map[bool]string{true: "set", false: "removed"}[out.KeyEnc != ""]
+		keyChange := ""
+		if keyChanged && (cur.KeyEnc != "" || out.KeyEnc != "") {
+			keyChange = map[bool]string{true: "set", false: "removed"}[out.KeyEnc != ""]
 		}
-		if cur.CostAmount != out.CostAmount || cur.Currency != out.Currency || cur.CostBasis != out.CostBasis || cur.BillingPeriod != out.BillingPeriod {
-			data["cost"] = map[string]any{"from": cur.CostAmount, "to": out.CostAmount, "currency": out.Currency}
+		changes := Changes(InputOf(cur), InputOf(out), func(u uuid.UUID) string {
+			if p, err := q.GetUser(ctx, u); err == nil {
+				return p.DisplayName
+			}
+			return "someone"
+		}, keyChange)
+		if len(changes) == 0 {
+			return nil // saved as it was: nothing for the history
 		}
-		if cur.Status != out.Status {
-			data["status"] = map[string]any{"from": cur.Status, "to": out.Status}
-		}
+		data := map[string]any{"name": out.Name, "changes": changes}
 		tracker.Audit(ctx, q, actor, "licence.update", "licence", id.String(), &p.ID, data)
 		return nil
 	})
@@ -432,9 +441,14 @@ func (s *Service) Delete(ctx context.Context, actor *authz.Actor, id uuid.UUID) 
 	if err != nil {
 		return err
 	}
+	files, err := s.Q.LicenceAttachmentKeys(ctx, id)
+	if err != nil {
+		return err
+	}
 	if err := s.Q.DeleteLicence(ctx, id); err != nil {
 		return err
 	}
+	s.forget(ctx, files)
 	tracker.Audit(ctx, s.Q, actor, "licence.delete", "licence", id.String(), &p.ID, map[string]any{"name": l.Name, "vendor": l.Vendor})
 	return nil
 }

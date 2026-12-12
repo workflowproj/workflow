@@ -10,6 +10,7 @@ import { UserPicker } from "@/components/UserPicker";
 import { localDate } from "@/features/board/card-fields";
 import { CopyField } from "@/features/settings/common";
 import { licenceQuery, revealKey, useLicenceMutations, type Licence } from "./api";
+import { Comments, Files, History } from "./LicenceActivity";
 import { LicenceDialog } from "./LicenceDialog";
 import { modelLabels, money, periodLabels, renewalNote } from "./model";
 import { formatDay, StatusBadge } from "./bits";
@@ -35,7 +36,7 @@ export function LicenceDrawer({ id, onClose }: { id: string; onClose: () => void
 
   const del = async () => {
     if (!l) return;
-    if (!(await confirm({ title: `Delete ${l.name}?`, body: "The licence, its seat holders and its stored key are deleted. This cannot be undone.", confirmLabel: "Delete licence", danger: true }))) return;
+    if (!(await confirm({ title: `Delete ${l.name}?`, body: "The licence, its seat holders, files, comments and its stored key are deleted. This cannot be undone.", confirmLabel: "Delete licence", danger: true }))) return;
     remove.mutate(l.id, {
       onSuccess: () => {
         toast.success(`${l.name} deleted`);
@@ -155,6 +156,10 @@ export function LicenceDrawer({ id, onClose }: { id: string; onClose: () => void
               <Markdown className="text-sm">{l.notes}</Markdown>
             </section>
           )}
+
+          <Files licence={l} />
+          <Comments licence={l} />
+          <History licence={l} />
         </div>
       )}
       {editing && l && <LicenceDialog projectKey={l.projectKey} licence={l} onClose={() => setEditing(false)} />}

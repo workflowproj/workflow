@@ -10,6 +10,7 @@ import (
 	"github.com/workflowproj/workflow/internal/chat"
 	"github.com/workflowproj/workflow/internal/db/dbq"
 	"github.com/workflowproj/workflow/internal/jobs"
+	"github.com/workflowproj/workflow/internal/notify"
 	"github.com/workflowproj/workflow/internal/slackapi"
 )
 
@@ -209,7 +210,7 @@ func (s *Service) Created(ctx context.Context, j jobs.SlackCreated) error {
 var errNotYet = errors.New("notification not stored yet")
 
 // Notify sends one notification to its recipient as a direct message, when they want that kind
-// in Slack, can still see the issue and are in a connected workspace.
+// in Slack, can still see what it is about and are in a connected workspace.
 func (s *Service) Notify(ctx context.Context, j jobs.SlackNotify) error {
 	workspaces, err := s.Q.ListConnectedSlackWorkspaces(ctx)
 	if err != nil || len(workspaces) == 0 {
@@ -226,31 +227,54 @@ func (s *Service) Notify(ctx context.Context, j jobs.SlackNotify) error {
 	if !kinds[j.What] {
 		return nil
 	}
-	issue, err := s.Q.GetIssue(ctx, j.IssueID)
-	if err != nil {
-		return nil // deleted since
+	var m chat.Message
+	if j.Link != "" {
+		// Not about an issue (a licence): the link says where it leads and in which project.
+		stored, err := s.Q.RecentLinkNotificationExists(ctx, dbq.RecentLinkNotificationExistsParams{UserID: u.ID, Link: j.Link, Kind: j.What, Title: j.Title})
+		if err != nil {
+			return err
+		}
+		if !stored {
+			return errNotYet
+		}
+		m = chat.Message{Text: chat.Link(s.Cfg.PublicURL+j.Link, j.Title), Body: strings.TrimSpace(j.Body), Context: kindLabel(j.What)}
+		if key := notify.LinkProject(j.Link); key != "" {
+			p, err := s.Q.GetProjectByKey(ctx, key)
+			if err != nil {
+				return nil
+			}
+			if ok, err := s.canBrowse(ctx, *u, p); err != nil || !ok {
+				return err
+			}
+			m.Context += " · " + p.Name
+		}
+	} else {
+		issue, err := s.Q.GetIssue(ctx, j.IssueID)
+		if err != nil {
+			return nil // deleted since
+		}
+		// The notification is queued beside the change that caused it: if that change was rolled
+		// back there is nothing to tell, and if it is not committed yet the job comes back.
+		stored, err := s.Q.RecentNotificationExists(ctx, dbq.RecentNotificationExistsParams{UserID: u.ID, IssueID: &issue.ID, Kind: j.What, Title: j.Title})
+		if err != nil {
+			return err
+		}
+		if !stored {
+			return errNotYet
+		}
+		p, err := s.Q.GetProject(ctx, issue.ProjectID)
+		if err != nil {
+			return nil
+		}
+		if ok, err := s.canBrowse(ctx, *u, p); err != nil || !ok {
+			return err
+		}
+		view, err := s.Tracker.IssueView(ctx, nil, issue)
+		if err != nil {
+			return err
+		}
+		m = chat.Message{Text: chat.Link(s.issueURL(view.Key), j.Title), Body: strings.TrimSpace(j.Body), Context: kindLabel(j.What) + " · " + p.Name}
 	}
-	// The notification is queued beside the change that caused it: if that change was rolled
-	// back there is nothing to tell, and if it is not committed yet the job comes back.
-	stored, err := s.Q.RecentNotificationExists(ctx, dbq.RecentNotificationExistsParams{UserID: u.ID, IssueID: &issue.ID, Kind: j.What, Title: j.Title})
-	if err != nil {
-		return err
-	}
-	if !stored {
-		return errNotYet
-	}
-	p, err := s.Q.GetProject(ctx, issue.ProjectID)
-	if err != nil {
-		return nil
-	}
-	if ok, err := s.canBrowse(ctx, *u, p); err != nil || !ok {
-		return err
-	}
-	view, err := s.Tracker.IssueView(ctx, nil, issue)
-	if err != nil {
-		return err
-	}
-	m := chat.Message{Text: chat.Link(s.issueURL(view.Key), j.Title), Body: strings.TrimSpace(j.Body), Context: kindLabel(j.What) + " · " + p.Name}
 	if j.ActorID != nil {
 		if who, err := s.Q.GetUser(ctx, *j.ActorID); err == nil {
 			m.Text = chat.Bold(who.DisplayName) + " · " + m.Text

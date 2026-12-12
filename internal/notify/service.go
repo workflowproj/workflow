@@ -358,8 +358,12 @@ func (s *Service) SendDigest(ctx context.Context, j jobs.EmailDigest) error {
 			if err != nil {
 				return err
 			}
-			if len(groups) > 0 {
-				msg, err := s.digestEmail(r, groups)
+			notices, err := s.notices(ctx, q, r, rows)
+			if err != nil {
+				return err
+			}
+			if len(groups) > 0 || len(notices) > 0 {
+				msg, err := s.digestEmail(r, groups, notices)
 				if err != nil {
 					return err
 				}

@@ -51,7 +51,8 @@ func (t *tools) register(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{Name: "get_sprint_report", Description: "Progress of a sprint (the active one by default): commitment, completed work, scope added or removed, and the day-by-day burndown.", Annotations: read("Sprint report")}, t.getSprintReport)
 	mcp.AddTool(s, &mcp.Tool{Name: "get_metrics", Description: "Delivery metrics over projects and/or a query: summary (open, created, resolved, overdue, cycle time), breakdown (counts and points by a field), cycle_time, created_resolved, cumulative_flow, or velocity (one project's recent sprints).", Annotations: read("Get metrics")}, t.getMetrics)
 	mcp.AddTool(s, &mcp.Tool{Name: "get_programme", Description: "A programme's roadmap: its initiatives with the team projects' epics under them, progress, forecast dates and flags (late, overdue, unscheduled, blocked by another project), and team epics that belong to no initiative.", Annotations: read("Get programme")}, t.getProgramme)
-	mcp.AddTool(s, &mcp.Tool{Name: "list_licences", Description: "Software licences in the projects you can browse that have the Licences section on: vendor, seats used of purchased, cost, renewal date and owner, with totals per currency (never converted). Licence keys are not available here.", Annotations: read("List licences")}, t.listLicences)
+	mcp.AddTool(s, &mcp.Tool{Name: "list_licences", Description: "Software licences in the projects you can browse that have the Licences section on: vendor, seats used of purchased, cost, renewal date and owner, with totals per currency (never converted). Each line starts with the licence's id, which the other licence tools take. Licence keys are not available here.", Annotations: read("List licences")}, t.listLicences)
+	mcp.AddTool(s, &mcp.Tool{Name: "get_licence", Description: "One software licence in full: seats and who holds them, cost, contract dates, owner, notes, files and comments. Licence keys are not available here.", Annotations: read("Get licence")}, t.getLicence)
 	mcp.AddTool(s, &mcp.Tool{Name: "find_users", Description: "Find people by name or email (to assign issues or write queries).", Annotations: read("Find users")}, t.findUsers)
 
 	if t.readOnly {
@@ -63,11 +64,15 @@ func (t *tools) register(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{Name: "add_comment", Description: "Comment on an issue (Markdown). On service requests a comment is an internal note unless visibility is public (a reply the customer is emailed).", Annotations: write("Add comment", false)}, t.addComment)
 	mcp.AddTool(s, &mcp.Tool{Name: "log_work", Description: "Log time spent on an issue, e.g. 2h or 1d 4h (a day is the team's working day). The remaining estimate goes down by the time logged unless you set it or leave it.", Annotations: write("Log work", false)}, t.logWork)
 	mcp.AddTool(s, &mcp.Tool{Name: "link_issues", Description: "Link two issues: key <type> targetKey, e.g. PLAT-3 blocks PLAT-7, PLAT-8 mitigates PLAT-40 (work → risk), PLAT-9 implements PLAT-41 (work → decision), PLAT-42 supersedes PLAT-41 (decision → decision).", Annotations: write("Link issues", true)}, t.linkIssues)
+	t.addLicenceTools(s, write)
 }
 
-// writeTools are the tools registered after the read tools above: they change issues, need the
-// write scope, and are left out for connected apps allowed only to read.
-var writeTools = []string{"create_issue", "update_issue", "transition_issue", "add_comment", "link_issues", "log_work"}
+// writeTools are the tools registered after the read tools above: they change issues or
+// licences, need the write scope, and are left out for connected apps allowed only to read.
+var writeTools = []string{
+	"create_issue", "update_issue", "transition_issue", "add_comment", "link_issues", "log_work",
+	"create_licence", "update_licence", "assign_licence_seat", "remove_licence_seat", "comment_on_licence",
+}
 
 type none struct{}
 
@@ -189,7 +194,7 @@ func (t *tools) getProject(ctx context.Context, _ *mcp.CallToolRequest, in proje
 		b.WriteString("\nLabels in use: " + strings.Join(labels, ", ") + "\n")
 	}
 	if p.Licences {
-		b.WriteString("\nThe software licence register is on: list_licences reads it.\n")
+		b.WriteString("\nThe software licence register is on: list_licences and get_licence read it; create_licence, update_licence, assign_licence_seat, remove_licence_seat and comment_on_licence change it.\n")
 	}
 	if p.RisksDecisions {
 		b.WriteString("\nRisks and decisions are on: risks take fields risk_likelihood and risk_impact (1–5; the score and rating follow), " +
@@ -233,7 +238,7 @@ func (t *tools) listLicences(ctx context.Context, _ *mcp.CallToolRequest, in lic
 	}
 	var b strings.Builder
 	for _, l := range res.Items {
-		fmt.Fprintf(&b, "%s — %s", l.ProjectKey, l.Name)
+		fmt.Fprintf(&b, "%s %s — %s", l.Id, l.ProjectKey, l.Name)
 		if l.Vendor != "" {
 			b.WriteString(" (" + l.Vendor + ")")
 		}

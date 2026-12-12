@@ -3,7 +3,6 @@ package licences
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -11,14 +10,15 @@ import (
 	"github.com/workflowproj/workflow/internal/authz"
 	"github.com/workflowproj/workflow/internal/db"
 	"github.com/workflowproj/workflow/internal/db/dbq"
-	"github.com/workflowproj/workflow/internal/mail"
+	"github.com/workflowproj/workflow/internal/notify"
 )
 
 // reminderDays are how many days ahead a licence's owner is reminded, the furthest first.
 var reminderDays = []int{60, 30, 7}
 
-// NotificationKind is the kind of the in-app notification a reminder leaves.
-const NotificationKind = "licence_renewal"
+// NotificationKind is the kind of notification the register sends: renewal reminders and
+// comments on a licence, to its owner. People choose how it reaches them like any other kind.
+const NotificationKind = "licences"
 
 // reminderStep is the reminder a date this many days away has reached: the nearest threshold
 // not yet behind it. Each is sent once, so a licence added 20 days ahead gets the 30-day one.
@@ -52,15 +52,11 @@ func (s *Service) Remind(ctx context.Context) error {
 func (s *Service) remind(ctx context.Context, r dbq.LicencesDueForReminderRow, today time.Time) error {
 	l := r.Licence
 	daysLeft := int(r.DueDate.Sub(today).Hours() / 24)
-	owner, err := s.Q.EmailRecipient(ctx, *l.OwnerID)
-	if err != nil || !owner.Active || owner.DeletedAt != nil {
+	u, err := s.Q.GetUser(ctx, *l.OwnerID)
+	if err != nil || !u.Active || u.DeletedAt != nil {
 		return nil // nobody to tell
 	}
 	// Someone who can no longer see the project is not told about its licences.
-	u, err := s.Q.GetUser(ctx, owner.ID)
-	if err != nil {
-		return err
-	}
 	role, err := s.Tracker.EffectiveOrgRole(ctx, u)
 	if err != nil {
 		return err
@@ -93,13 +89,9 @@ func (s *Service) remind(ctx context.Context, r dbq.LicencesDueForReminderRow, t
 		if err != nil || n == 0 {
 			return err // sent already
 		}
-		if err := q.CreateLinkNotification(ctx, dbq.CreateLinkNotificationParams{UserID: owner.ID, Kind: NotificationKind, Title: title, Body: body, Link: link}); err != nil {
-			return err
-		}
-		if owner.Email == "" || (owner.Paused != nil && *owner.Paused) {
-			return nil
-		}
-		text := body + "\n\n" + strings.TrimRight(s.Cfg.PublicURL, "/") + link + "\n\nYou get this because you are the owner of this licence in " + r.ProjectName + ".\n"
-		return mail.Queue(ctx, s.Jobs, tx, mail.Message{To: []string{owner.Email}, Subject: title, Text: text})
+		return s.Notify.Post(ctx, tx, q, u.ID, notify.Update{
+			Kind: NotificationKind, Title: title, Body: body, Link: link, Button: "Open the licence",
+			Reason: "You're receiving this because you are the owner of this licence in " + r.ProjectName + ".",
+		})
 	})
 }

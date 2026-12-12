@@ -70,7 +70,7 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
   const sd = projectKey("AXSD");
   await a.post("/projects", { key: sd, name: `Help ${sd}`, template: "service" });
   const me = await a.get("/me");
-  // A licence register: a named licence with a seat holder, a key and a renewal coming up.
+  // A licence register: a named licence with a seat holder, a key, a comment, a file and a renewal coming up.
   await a.patch(`/projects/${key}`, { licences: true });
   const soon = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const licence = await a.post(`/projects/${key}/licences`, {
@@ -78,6 +78,11 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
     ownerId: me.id, renewalDate: soon, autoRenew: true, noticeDays: 14, key: "AAAA-BBBB-CCCC-DDDD", notes: "Renew with the **design** team.",
   });
   await a.post(`/licences/${licence.id}/seats`, { userId: me.id });
+  await a.post(`/licences/${licence.id}/comments`, { body: "Renew for **another** year?" });
+  await page.request.post(`/api/v1/licences/${licence.id}/attachments`, {
+    headers: { "X-Requested-With": "e2e" },
+    multipart: { file: { name: "contract.txt", mimeType: "text/plain", buffer: Buffer.from("Terms") } },
+  });
   await a.post(`/projects/${key}/licences`, { name: "CAD Suite", model: "floating", seatsPurchased: 20, seatsInUse: 15, cost: 5000, currency: "EUR", costBasis: "total", status: "trial" });
   // A comment with a mention (of yourself, so nobody is notified).
   await a.post(`/issues/${story.key}/comments`, { body: `Thanks [@${me.displayName}](mention:${me.id})` });

@@ -356,7 +356,12 @@ func (s *Service) DeleteProject(ctx context.Context, actor *authz.Actor, ref str
 	if !access.HasWhenActive(authz.ProjectAdmin) {
 		return apperr.Forbidden("you need the %s permission in %s", authz.ProjectAdmin, p.Key)
 	}
-	return s.tx(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
+	// The files kept with the project's licences go with it.
+	files, err := s.Q.ProjectLicenceAttachmentKeys(ctx, p.ID)
+	if err != nil {
+		return err
+	}
+	err = s.tx(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
 		// A programme's initiatives go with it; the team epics under them stay, without them.
 		elsewhere, err := q.ProgrammeCrossProjectChildren(ctx, p.ID)
 		if err != nil {
@@ -371,6 +376,15 @@ func (s *Service) DeleteProject(ctx context.Context, actor *authz.Actor, ref str
 		Audit(ctx, q, actor, "project.delete", "project", p.ID.String(), nil, map[string]any{"key": p.Key, "name": p.Name})
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	for _, k := range files {
+		if derr := s.Storage.Delete(context.WithoutCancel(ctx), k); derr != nil {
+			s.Log.Warn("licence attachment content not deleted", "key", k, "error", derr)
+		}
+	}
+	return nil
 }
 
 // ArchiveProject makes a project read-only and hides it from lists, pickers and search

@@ -174,7 +174,7 @@ func (q *Queries) MarkNotificationsEmailed(ctx context.Context, ids []int64) err
 }
 
 const pendingEmailNotifications = `-- name: PendingEmailNotifications :many
-SELECT n.id, n.kind, n.title, n.body, n.created_at, n.issue_id, n.actor_id,
+SELECT n.id, n.kind, n.title, n.body, n.created_at, n.issue_id, n.actor_id, n.link,
        coalesce(a.display_name, '')::text AS actor_name
 FROM notifications n
 LEFT JOIN users a ON a.id = n.actor_id
@@ -199,6 +199,7 @@ type PendingEmailNotificationsRow struct {
 	CreatedAt time.Time
 	IssueID   *uuid.UUID
 	ActorID   *uuid.UUID
+	Link      string
 	ActorName string
 }
 
@@ -221,6 +222,7 @@ func (q *Queries) PendingEmailNotifications(ctx context.Context, arg PendingEmai
 			&i.CreatedAt,
 			&i.IssueID,
 			&i.ActorID,
+			&i.Link,
 			&i.ActorName,
 		); err != nil {
 			return nil, err

@@ -13,6 +13,7 @@ settings, by email: right away, in a daily digest, or not at all.
 | **Status changes** | the reporter, the assignee and everyone watching the issue, plus whoever a workflow transition's `notify` post-function names | daily digest |
 | **Automation** | whoever an automation rule's *Notify* action names | daily digest |
 | **SLA breaches** | the assignee of a service request that misses an SLA goal | immediately |
+| **Licences** | the owner of a [software licence](licences.md): [renewal reminders](licences.md#renewal-reminders) and comments on the licence | immediately |
 | **My requests** | customers following a service request in the help centre: received, replied to, waiting for them, resolved | immediately (no digest) |
 | **Approvals** | people asked to approve a service request | immediately (no digest) |
 
@@ -20,9 +21,9 @@ settings, by email: right away, in a daily digest, or not at all.
 to the help centre and are the only kinds customers have. Customers get no in-app notifications,
 and people who work in the project get the normal kinds above instead of *My requests*.
 
-The owner of a [software licence](licences.md#renewal-reminders) is also reminded before it
-renews: a notification in the app and an email of its own, outside the kinds above (it follows
-the **Pause all** switch, not the per-kind choices or the digest, and is not sent to Slack).
+*Licences* notifications are not about an issue: they open the licence, are emailed one by one
+when set to *immediately*, and are listed under **Licences** at the end of the daily digest when
+set to that.
 
 Nobody is notified about their own changes. Creating an issue, commenting on it or being
 assigned to it makes you a watcher; anyone can watch or stop watching an issue from its page.
@@ -73,8 +74,8 @@ the email, the email is not sent.
 
 With [the Slack app](chat.md#the-slack-app) connected, **Profile → Slack notifications** lets
 everyone choose, per kind, whether a notification is also sent to them as a direct message in
-Slack. *Assigned to me*, *Mentions* and *SLA breaches* are on until changed; the others are off.
-Messages go out right away, one per notification, and link to the issue.
+Slack. *Assigned to me*, *Mentions*, *SLA breaches* and *Licences* are on until changed; the others are
+off. Messages go out right away, one per notification, and link to the issue or the licence.
 
 People are found in Slack by their email address; someone who is not in the connected workspace
 simply gets no messages. The same rules as for email apply: nobody is messaged about their own
