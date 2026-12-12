@@ -107,7 +107,7 @@ func (s *Service) scopeOf(ctx context.Context, c dbq.ScmConnection, repo dbq.Scm
 }
 
 func (sc *scope) issue(ctx context.Context, s *Service, q *dbq.Queries, key string) (dbq.Issue, dbq.Project, bool) {
-	i, err := s.Tracker.ResolveIssue(ctx, q, key)
+	i, err := s.Tracker.ResolveOpenIssue(ctx, q, key) // commits and pull requests never attach to a confidential request
 	if err != nil {
 		return i, dbq.Project{}, false
 	}

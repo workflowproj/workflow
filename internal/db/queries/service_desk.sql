@@ -289,3 +289,53 @@ SELECT EXISTS (
     SELECT 1 FROM approval_approvers aa JOIN request_approvals ra ON ra.id = aa.approval_id
     WHERE ra.issue_id = $1 AND aa.user_id = $2
 );
+
+-- ---------------------------------------------------------------------------
+-- Confidential request types
+
+-- name: SetRequestTypeConfidential :exec
+UPDATE request_types SET confidential = @confidential, updated_at = now() WHERE id = @id;
+
+-- name: RequestTypeAgents :many
+SELECT sqlc.embed(users) FROM request_type_agents a JOIN users ON users.id = a.user_id
+WHERE a.request_type_id = $1
+ORDER BY lower(users.display_name);
+
+-- name: RequestTypeAgentIDs :many
+SELECT user_id FROM request_type_agents WHERE request_type_id = $1;
+
+-- name: AddRequestTypeAgent :exec
+INSERT INTO request_type_agents (request_type_id, user_id) VALUES (@request_type_id, @user_id) ON CONFLICT DO NOTHING;
+
+-- name: RemoveRequestTypeAgents :exec
+DELETE FROM request_type_agents WHERE request_type_id = @request_type_id AND NOT (user_id = ANY(@keep::uuid[]));
+
+-- name: ConfidentialTypeOfIssue :one
+-- The confidential request type of an issue (no row: the issue is not confidential).
+SELECT rt.id FROM service_requests sr JOIN request_types rt ON rt.id = sr.request_type_id
+WHERE sr.issue_id = $1 AND rt.confidential;
+
+-- name: IsRequestTypeAgent :one
+SELECT EXISTS (SELECT 1 FROM request_type_agents WHERE request_type_id = @request_type_id AND user_id = @user_id);
+
+-- name: HiddenRequestTypes :many
+-- The confidential request types a person is not an agent of (every one, without a person).
+SELECT rt.id FROM request_types rt
+WHERE rt.confidential
+  AND NOT EXISTS (SELECT 1 FROM request_type_agents a WHERE a.request_type_id = rt.id AND a.user_id = sqlc.narg('user_id')::uuid);
+
+-- name: IssuesOfRequestTypes :many
+-- Which of the issues are requests of one of the request types.
+SELECT issue_id FROM service_requests WHERE issue_id = ANY(@issue_ids::uuid[]) AND request_type_id = ANY(@request_type_ids::uuid[]);
+
+-- name: PurgeConfidentialNotifications :exec
+-- Notifications about a confidential type's requests held by people who are not its agents.
+DELETE FROM notifications n USING service_requests sr
+WHERE sr.issue_id = n.issue_id AND sr.request_type_id = @request_type_id
+  AND NOT EXISTS (SELECT 1 FROM request_type_agents a WHERE a.request_type_id = sr.request_type_id AND a.user_id = n.user_id);
+
+-- name: UnassignNonAgents :exec
+-- A confidential type's requests are assigned to its agents only.
+UPDATE issues i SET assignee_id = NULL, updated_at = now() FROM service_requests sr
+WHERE sr.issue_id = i.id AND sr.request_type_id = @request_type_id AND i.assignee_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM request_type_agents a WHERE a.request_type_id = sr.request_type_id AND a.user_id = i.assignee_id);

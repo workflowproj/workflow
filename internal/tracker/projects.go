@@ -576,6 +576,11 @@ func (s *Service) AssignableUsers(ctx context.Context, actor *authz.Actor, ref, 
 
 // userCanBrowse evaluates another user's access (for assignee validation; notify.canBrowse
 // applies the same rule to notification emails).
+// UserCanBrowse reports whether a person (not the actor) can browse a project.
+func (s *Service) UserCanBrowse(ctx context.Context, u dbq.User, p dbq.Project) (bool, error) {
+	return s.userCanBrowse(ctx, u, p)
+}
+
 func (s *Service) userCanBrowse(ctx context.Context, u dbq.User, p dbq.Project) (bool, error) {
 	if !u.Active || u.DeletedAt != nil {
 		return false, nil

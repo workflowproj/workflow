@@ -24,6 +24,13 @@ func publishOnly(ctx context.Context, tx pgx.Tx, actor *authz.Actor, p dbq.Proje
 	if i != nil {
 		ev.IssueID = &i.ID
 		ev.IssueKey = issueKey(p, *i)
+		if IsServiceProject(p) {
+			rt, err := ConfidentialType(ctx, dbq.New(tx), i.ID)
+			if err != nil {
+				return err
+			}
+			ev.Confidential = rt
+		}
 	}
 	return events.Publish(ctx, tx, ev)
 }
@@ -371,6 +378,11 @@ func (s *Service) AddWatcher(ctx context.Context, actor *authz.Actor, ref string
 		}
 		if _, err := s.assignable(ctx, s.Q, p, *userID); err != nil {
 			return apperr.Invalid("userId", "that user cannot access %s", p.Key)
+		}
+		if ok, err := UserMayRead(ctx, s.Q, *userID, i.ID); err != nil {
+			return err
+		} else if !ok {
+			return apperr.Invalid("userId", "that user is not an agent of this confidential request type")
 		}
 		target = userID
 	}

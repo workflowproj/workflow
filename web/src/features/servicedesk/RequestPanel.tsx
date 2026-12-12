@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, CircleX, ExternalLink, ShieldCheck, UserPlus, X } from "lucide-react";
+import { CheckCircle2, CircleX, ExternalLink, Lock, ShieldCheck, UserPlus, X } from "lucide-react";
 import { api, unwrap } from "@/api/client";
 import { Badge, Button, IconButton, Input, Select, Textarea, useToast } from "@/components/ui";
 import { ErrorBox } from "@/components/ErrorBox";
@@ -94,6 +94,14 @@ function RequestType({ request: r }: { request: ServiceRequest }) {
           </option>
         ))}
       </Select>
+      {r.confidential && (
+        <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted">
+          <Badge tone="danger">
+            <Lock aria-hidden className="size-3" /> Confidential
+          </Badge>
+          <span>Only this request type's agents see it.</span>
+        </p>
+      )}
       {r.channel === "email" && <p className="mt-1 text-xs text-muted">Raised by email.</p>}
       {r.customerVisible && issue.reporter && (
         <p className="mt-1 text-xs text-muted">

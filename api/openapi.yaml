@@ -7439,7 +7439,7 @@ components:
         icon: { type: string }
     RequestType:
       type: object
-      required: [id, name, description, icon, issueType, group, position, fields, requestCount]
+      required: [id, name, description, icon, issueType, group, position, fields, requestCount, confidential, agents]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -7451,6 +7451,8 @@ components:
         fields: { type: array, items: { $ref: '#/components/schemas/RequestFormField' } }
         approval: { $ref: '#/components/schemas/RequestApprovalConfig' }
         requestCount: { type: integer }
+        confidential: { type: boolean, description: 'Requests of this type are read only by its agents (and, in the help centre, by the people they belong to)' }
+        agents: { type: array, items: { $ref: '#/components/schemas/User' }, description: The people who work a confidential type's requests }
     RequestTypeInput:
       type: object
       required: [name, issueTypeKey]
@@ -7463,6 +7465,18 @@ components:
         position: { type: integer }
         fields: { type: array, maxItems: 30, items: { $ref: '#/components/schemas/RequestFormField' } }
         approval: { $ref: '#/components/schemas/RequestApprovalConfig' }
+        confidential:
+          type: boolean
+          description: |
+            Only the type's agents read its requests: to the desk's other agents, administrators
+            included, they do not exist (issue, search, boards, queues, notifications, live
+            updates), and no automation rule, webhook or chat channel sees them. A confidential
+            request has no parent, children, links, sprint or release. Omitted: unchanged.
+        agentIds:
+          type: array
+          maxItems: 50
+          items: { type: string, format: uuid }
+          description: 'The agents of a confidential type: people who work in the project. At least one. Omitted: unchanged. Changing them, or turning confidential off, needs one of the agents or an organisation admin.'
     ServiceCustomer:
       type: object
       required: [user, addedAt, account]
@@ -7603,7 +7617,7 @@ components:
         comment: { type: string, maxLength: 5000 }
     ServiceRequest:
       type: object
-      required: [issueKey, slas, approvals, participants, portalUrl, customerVisible]
+      required: [issueKey, slas, approvals, participants, portalUrl, customerVisible, confidential]
       properties:
         issueKey: { type: string }
         requestType: { $ref: '#/components/schemas/RequestTypeRef' }
@@ -7613,6 +7627,7 @@ components:
         participants: { type: array, items: { $ref: '#/components/schemas/User' } }
         portalUrl: { type: string }
         customerVisible: { type: boolean, description: The reporter and participants see it in the portal (it has a request type) }
+        confidential: { type: boolean, description: 'Its request type is confidential: only that type''s agents see this request' }
     ServiceRequestPatch:
       type: object
       required: [requestTypeId]

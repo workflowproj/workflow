@@ -94,6 +94,7 @@ var (
 // Errors as RFC 9457 problem details
 
 func WriteProblem(log *slog.Logger, w http.ResponseWriter, r *http.Request, err error) {
+	err = db.Refusal(err)
 	p := api.Problem{Status: http.StatusInternalServerError}
 	if ae, ok := apperr.As(err); ok {
 		p.Status = ae.Status

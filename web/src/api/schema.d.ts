@@ -6810,6 +6810,10 @@ export interface components {
             fields: components["schemas"]["RequestFormField"][];
             approval?: components["schemas"]["RequestApprovalConfig"];
             requestCount: number;
+            /** @description Requests of this type are read only by its agents (and, in the help centre, by the people they belong to) */
+            confidential: boolean;
+            /** @description The people who work a confidential type's requests */
+            agents: components["schemas"]["User"][];
         };
         RequestTypeInput: {
             name: string;
@@ -6821,6 +6825,15 @@ export interface components {
             position?: number;
             fields?: components["schemas"]["RequestFormField"][];
             approval?: components["schemas"]["RequestApprovalConfig"];
+            /**
+             * @description Only the type's agents read its requests: to the desk's other agents, administrators
+             *     included, they do not exist (issue, search, boards, queues, notifications, live
+             *     updates), and no automation rule, webhook or chat channel sees them. A confidential
+             *     request has no parent, children, links, sprint or release. Omitted: unchanged.
+             */
+            confidential?: boolean;
+            /** @description The agents of a confidential type: people who work in the project. At least one. Omitted: unchanged. Changing them, or turning confidential off, needs one of the agents or an organisation admin. */
+            agentIds?: string[];
         };
         ServiceCustomer: {
             user: components["schemas"]["User"];
@@ -6986,6 +6999,8 @@ export interface components {
             portalUrl: string;
             /** @description The reporter and participants see it in the portal (it has a request type) */
             customerVisible: boolean;
+            /** @description Its request type is confidential: only that type's agents see this request */
+            confidential: boolean;
         };
         ServiceRequestPatch: {
             /** Format: uuid */

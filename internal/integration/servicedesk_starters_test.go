@@ -33,7 +33,7 @@ func TestServiceDeskStarters(t *testing.T) {
 
 	cases := []struct {
 		key, starter, term, waiting, requestType string
-		issueTypes                              []string
+		issueTypes                               []string
 	}{
 		{"ITD", "", "customer", "Waiting for customer", "Get IT help", []string{"Service request", "Incident", "Change"}},
 		{"HRD", "hr", "employee", "Waiting for requester", "Raise a concern", []string{"HR request", "Case"}},

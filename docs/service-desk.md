@@ -45,8 +45,10 @@ The HR and general starters name the waiting status *Waiting for requester* inst
 `deskStarter` (`it`, `hr` or `general`) on `POST /projects`, and `GET /project-templates`
 lists them under the service template.
 
-In an HR desk every agent of the project reads every request, *Raise a concern* included. Keep
-the project private and its members to the HR team.
+In an HR desk *Raise a concern* starts as a [confidential request type](#confidential-request-types)
+with the person who created the desk as its only agent; name the others in Project settings →
+Request types. Every other request is read by everyone who works in the project, so keep the
+project private and its members to the HR team.
 
 ### Wording
 
@@ -144,6 +146,42 @@ An issue with a request type is a **service request**: its reporter and the peop
 with see it in the help centre. Agents can create issues in a service project as usual; they
 are not shown to anyone in the help centre until given a request type (Service request panel →
 *Request type*).
+
+### Confidential request types
+
+Some requests should not be read by everyone on the desk: a grievance, a disciplinary case, a
+whistleblowing report. Turn on **Only named agents see these requests** on the request type
+(Project settings → Request types → edit) and name its **agents**, people who work in the
+project. From then on:
+
+- Only those agents open, search for or work the type's requests. To everyone else in the
+  project, project and organisation admins included, the requests do not exist: the issue
+  answers "not found", and search, boards, queues, filters, dashboards, reports, exports, the
+  timesheet, notifications, mentions, live updates and the MCP server leave them out.
+- The person who raised a request, the people it is shared with and its approvers follow it in
+  the help centre and by email as usual.
+- Webhooks, automation rules, chat channels, Slack previews and `/wfm` commands, and commit
+  or pull request links never see or change a confidential request. SLAs, approvals and the
+  emails to the requester work as for any request.
+- A confidential request stands alone: it has no parent, sub-tasks, links, sprint or release
+  and cannot move to another project, because each of those would show it beside other work.
+  The API answers `409 confidential_request`. For the same reason a type can't be made
+  confidential while one of its requests has any of those, and an issue that has them can't
+  be given a confidential type.
+- It is assigned to and watched by the type's agents only. Someone taken off the agents
+  loses the requests assigned to them and the notifications they held about them.
+
+Who the agents are is changed by one of them or by an organisation admin, never by a project
+admin who is not an agent; so is turning confidentiality off, which shows the type's requests
+to the whole desk again. Each change is on the audit log (`request_type.confidential`) with
+the agents' ids. Only an agent of the type gives it to an existing issue (Service request
+panel → *Request type*).
+
+What it does not hide: that the type exists and how many requests it has (the request type
+list shows a count, and issue numbers skip), and the audit log's record that a request was
+deleted (its key, not its summary). People who administer the server or its database read
+everything, as with any data in Workflow. An organisation admin can make themselves an agent;
+the audit log shows it.
 
 ## The conversation: replies and internal notes
 
@@ -386,6 +424,12 @@ adds nothing twice. Their content is kept for 30 days and the record of them for
   DMARC pass. A sender's address is otherwise taken at its word, as email always is: anyone
   who can send mail as a customer can add to that customer's requests, which is why agents and
   approvers can't act by email.
+- [Confidential request types](#confidential-request-types) are enforced where issues are
+  read (`internal/tracker/confidential.go`): the single-issue loader, the base of every search,
+  the one function that makes notifications, and the event bus (live updates per subscriber;
+  webhooks, rules and chat not at all). Database triggers refuse what would tie a confidential
+  request to another issue, whichever code path writes.
+  `internal/integration/servicedesk_confidential_test.go` checks each of these.
 - The integration tests in `internal/integration/servicedesk_test.go` check that customers can
   never list or read other customers' requests or see internal notes — through the portal and
   agent APIs, search, live updates, emails, attachments, history, MCP and webhook payloads —
@@ -397,7 +441,8 @@ Agents: `GET`/`PATCH /projects/{key}/service-desk` (`releaseNotesProjectKeys` ch
 new's projects; `emailAddress`, `emailRequestTypeId` and `emailSenders` set up email),
 `GET /projects/{key}/service-desk/emails` (the last 50 emails, project admins), `…/request-types`,
 `…/customers`, `…/queues` (and `/queues/{id}/issues`), `GET`/`PUT /projects/{key}/slas`,
-`GET`/`PATCH /issues/{key}/request` (request type, SLAs, approvals, participants),
+`GET`/`PATCH /issues/{key}/request` (request type, SLAs, approvals, participants; `confidential`
+says whether only the type's agents see it), a request type's `confidential` and `agentIds`,
 `POST /issues/{key}/participants`, `POST /issues/{key}/approvals/{id}`.
 
 Help centre: `GET /portal/projects`, `GET /portal/projects/{key}`,
@@ -424,8 +469,8 @@ Not included yet:
 - The service desk relies on the workflow's status names *Pending approval* and *Waiting for
   customer* or *Waiting for requester* (approvals and the customer-reply rule); renaming those
   statuses turns those features off for the desk.
-- Requests can't be restricted to some of a desk's agents: everyone who works in the project
-  reads all of its requests.
+- Confidentiality is per request type, not per request, and its agents are named people (not
+  groups or roles).
 - Recomputing an SLA applies the current goal and calendar to the whole history of a request;
   clocks do not remember the goal that applied at the time.
 - `sla.breached` is raised by a check that runs every minute. A clock that goes over its goal and

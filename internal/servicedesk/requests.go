@@ -48,6 +48,7 @@ func (s *Service) Request(ctx context.Context, actor *authz.Actor, key string) (
 				ref := requestTypeRef(rt)
 				v.RequestType = &ref
 				v.CustomerVisible = true
+				v.Confidential = rt.Confidential
 			}
 		}
 	case !errors.Is(err, pgx.ErrNoRows):
@@ -89,6 +90,19 @@ func (s *Service) SetRequestType(ctx context.Context, actor *authz.Actor, key st
 	if err != nil || rt.ProjectID != p.ID {
 		return api.ServiceRequest{}, apperr.Invalid("requestTypeId", "unknown request type in %s", p.Key)
 	}
+	// Only one of a confidential type's agents makes an issue confidential: anyone else would
+	// lose sight of it the moment they did.
+	if rt.Confidential && !actor.Privileged() {
+		uid := actor.UserID()
+		if uid == nil {
+			return api.ServiceRequest{}, apperr.Forbidden("%s is confidential: only its agents give it to a request", rt.Name)
+		}
+		if ok, err := s.Q.IsRequestTypeAgent(ctx, dbq.IsRequestTypeAgentParams{RequestTypeID: rt.ID, UserID: *uid}); err != nil {
+			return api.ServiceRequest{}, err
+		} else if !ok {
+			return api.ServiceRequest{}, apperr.Forbidden("%s is confidential: only its agents give it to a request", rt.Name)
+		}
+	}
 	err = s.tx(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
 		var from *string
 		channel := "agent"
@@ -104,6 +118,9 @@ func (s *Service) SetRequestType(ctx context.Context, actor *authz.Actor, key st
 			}
 		}
 		if _, err := q.UpsertServiceRequest(ctx, dbq.UpsertServiceRequestParams{IssueID: i.ID, ProjectID: p.ID, RequestTypeID: &rt.ID, Channel: channel}); err != nil {
+			return err
+		}
+		if err := closeRanks(ctx, q, rt.ID, rt.Confidential); err != nil {
 			return err
 		}
 		if err := history(ctx, q, i.ID, actor.User, "requestType", from, &rt.Name); err != nil {

@@ -415,13 +415,21 @@ func (s *Service) Timesheet(ctx context.Context, actor *authz.Actor, in Timeshee
 	if err != nil {
 		return out, err
 	}
+	rowIssues := make([]uuid.UUID, len(rows))
+	for k, r := range rows {
+		rowIssues[k] = r.IssueID
+	}
+	hidden, err := s.HiddenIssues(ctx, actor, rowIssues)
+	if err != nil {
+		return out, err
+	}
 	people := map[uuid.UUID]*TimesheetPerson{}
 	issues := map[uuid.UUID]map[uuid.UUID]*TimesheetIssue{}
 	var order []uuid.UUID
 	var issueIDs, userIDs []uuid.UUID
 	for _, r := range rows {
 		k, ok := index[r.Day.Format(time.DateOnly)]
-		if !ok {
+		if !ok || hidden[r.IssueID] {
 			continue
 		}
 		author := uuid.Nil

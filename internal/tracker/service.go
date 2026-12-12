@@ -288,7 +288,18 @@ func (s *Service) IssueFor(ctx context.Context, actor *authz.Actor, ref string, 
 	if err != nil && apperr.IsNotFound(err) {
 		return i, p, access, apperr.NotFound("issue")
 	}
-	return i, p, access, err
+	if err != nil {
+		return i, p, access, err
+	}
+	// A confidential request does not exist for the desk's other agents.
+	if IsServiceProject(p) {
+		if ok, err := MayRead(ctx, s.Q, actor, i.ID); err != nil {
+			return i, p, access, err
+		} else if !ok {
+			return dbq.Issue{}, p, authz.Access{}, apperr.NotFound("issue")
+		}
+	}
+	return i, p, access, nil
 }
 
 // canEdit implements "edit your own issues" vs "edit others' issues".
@@ -337,16 +348,30 @@ func strp(s string) *string {
 // emit publishes a live update and enqueues the domain event (automation, webhooks, notifications)
 // in the caller's transaction.
 func (s *Service) emit(ctx context.Context, tx pgx.Tx, actor *authz.Actor, p dbq.Project, issue *dbq.Issue, event string, data map[string]any) error {
+	if data == nil {
+		data = map[string]any{}
+	}
 	ev := events.Event{Type: event, ProjectID: p.ID, ActorID: actor.UserID()}
 	if issue != nil {
 		ev.IssueID = &issue.ID
 		ev.IssueKey = issueKey(p, *issue)
+		// A confidential request's events reach its agents only, and no rule, webhook or chat
+		// channel. A deleted request's type is passed in data (its rows are gone by now).
+		rt, _ := data[confidentialKey].(*uuid.UUID)
+		if rt == nil && IsServiceProject(p) {
+			var err error
+			if rt, err = ConfidentialType(ctx, dbq.New(tx), issue.ID); err != nil {
+				return err
+			}
+		}
+		delete(data, confidentialKey)
+		if rt != nil {
+			ev.Confidential = rt
+			data["confidential"] = true
+		}
 	}
 	if err := events.Publish(ctx, tx, ev); err != nil {
 		return err
-	}
-	if data == nil {
-		data = map[string]any{}
 	}
 	if actor.Quiet {
 		data["quiet"] = true // nobody is notified (see authz.Actor.Quiet)

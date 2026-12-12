@@ -17,6 +17,7 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
 
+	"github.com/workflowproj/workflow/internal/apperr"
 	"github.com/workflowproj/workflow/internal/db/dbq"
 )
 
@@ -76,9 +77,19 @@ func WaitForSchema(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) er
 
 // Tx runs fn in a transaction, committing on success.
 func Tx(ctx context.Context, pool *pgxpool.Pool, fn func(tx pgx.Tx, q *dbq.Queries) error) error {
-	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+	return Refusal(pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		return fn(tx, dbq.New(tx))
-	})
+	}))
+}
+
+// Refusal turns a rule the database enforces itself (SQLSTATE WF001: what a confidential
+// request cannot take part in) into a conflict for the caller; other errors pass through.
+func Refusal(err error) error {
+	var pgErr *pgconn.PgError
+	if err != nil && errors.As(err, &pgErr) && pgErr.Code == "WF001" {
+		return apperr.Conflict("confidential_request", "%s", pgErr.Message)
+	}
+	return err
 }
 
 // IsUniqueViolation reports a Postgres unique_violation, optionally for a specific constraint.

@@ -189,7 +189,7 @@ func (s *Service) UpdateDesk(ctx context.Context, actor *authz.Actor, ref string
 
 // ProjectCreated sets up a project created from the service template, in its transaction
 // (tracker.AfterCreateProject): the portal, and its starter's request types, SLAs and queues.
-func (s *Service) ProjectCreated(ctx context.Context, _ pgx.Tx, q *dbq.Queries, _ *authz.Actor, p dbq.Project, in tracker.ProjectInput) error {
+func (s *Service) ProjectCreated(ctx context.Context, _ pgx.Tx, q *dbq.Queries, actor *authz.Actor, p dbq.Project, in tracker.ProjectInput) error {
 	if !tracker.IsServiceProject(p) {
 		return nil
 	}
@@ -219,11 +219,19 @@ func (s *Service) ProjectCreated(ctx context.Context, _ pgx.Tx, q *dbq.Queries, 
 		if err != nil {
 			return err
 		}
-		if _, err := q.CreateRequestType(ctx, dbq.CreateRequestTypeParams{
+		created, err := q.CreateRequestType(ctx, dbq.CreateRequestTypeParams{
 			ProjectID: p.ID, Name: rt.name, Description: rt.description, Icon: rt.icon, IssueTypeID: id,
 			PortalGroup: rt.group, Position: int32(i), Form: form,
-		}); err != nil {
+		})
+		if err != nil {
 			return err
+		}
+		// A confidential starter type begins with the desk's creator as its only agent (they
+		// name the others); a desk made by no particular person leaves it open.
+		if uid := actor.UserID(); rt.confidential && uid != nil {
+			if _, err := setConfidential(ctx, q, actor, p, created, &confidentialChange{confidential: true, agents: []uuid.UUID{*uid}}); err != nil {
+				return err
+			}
 		}
 	}
 	if err := s.seedSLAs(ctx, q, p, st.waiting); err != nil {
@@ -240,6 +248,7 @@ func (s *Service) ProjectCreated(ctx context.Context, _ pgx.Tx, q *dbq.Queries, 
 type starterType struct {
 	name, description, icon, group, issueType string
 	fields                                    []FormField
+	confidential                              bool
 }
 
 // starter is what a new desk begins with besides its template (tracker.ServiceStarters):
@@ -338,7 +347,7 @@ var starters = map[string]starter{
 			},
 			{
 				name: "Raise a concern", description: "Tell HR about a problem at work.", icon: "shield", group: "In confidence",
-				issueType: "hr_case",
+				issueType: "hr_case", confidential: true,
 				fields: []FormField{
 					{Field: "summary", Label: "What is it about?", Help: "A few words are enough", Required: true},
 					{Field: "description", Label: "What happened?", Help: "Say as much or as little as you want to; we will talk to you before doing anything", Required: true},

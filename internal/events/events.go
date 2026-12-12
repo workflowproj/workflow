@@ -25,6 +25,9 @@ type Event struct {
 	IssueID   *uuid.UUID `json:"issueId,omitempty"`
 	IssueKey  string     `json:"issueKey,omitempty"`
 	ActorID   *uuid.UUID `json:"actorId,omitempty"`
+	// Confidential is the request type of a confidential request: the event is only for that
+	// type's agents (the stream checks, and does not pass the field on).
+	Confidential *uuid.UUID `json:"confidential,omitempty"`
 }
 
 // Publish queues a notification on the transaction; it is sent only if the transaction commits.

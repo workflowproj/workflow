@@ -41,6 +41,20 @@ test("HR service desk: starter, request types and wording", async ({ page }) => 
   await page.getByRole("button", { name: "Reply to employee" }).click();
   await expect(page.getByRole("radio", { name: "Reply to employee" })).toBeChecked();
 
+  // "Raise a concern" is confidential: its creator is the only agent, and a request says so.
+  const concernRow = page.getByRole("listitem").filter({ hasText: "Raise a concern" });
+  await page.goto(`/projects/${key}/settings/request-types`);
+  await expect(concernRow.getByText("Confidential")).toBeVisible();
+  await concernRow.getByRole("button", { name: /Edit/ }).click();
+  const edit = page.getByRole("dialog");
+  await expect(edit.getByRole("switch", { name: "Only named agents see these requests" })).toBeChecked();
+  await expect(edit.getByRole("button", { name: "Remove E2E Admin" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  const concern = types.find((t) => t.name === "Raise a concern")!;
+  const c = await a.post(`/portal/projects/${key}/requests`, { requestTypeId: concern.id, values: { summary: "Something is wrong", description: "Details" } });
+  await page.goto(`/browse/${c.key}`);
+  await expect(page.getByText("Only this request type's agents see it.")).toBeVisible();
+
   // The wording is a setting of the help centre.
   await page.goto(`/projects/${key}/settings/portal`);
   await page.getByLabel("The people you support are called").selectOption("colleague");
