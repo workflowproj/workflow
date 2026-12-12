@@ -11,6 +11,7 @@ import { Callout, SettingsSection, Switch } from "@/features/settings/common";
 import { useProjectStatuses } from "@/features/settings/queries";
 import { requestTypesQuery, slaConfigQuery, type SlaCalendar, type SlaConfig, type SlaGoal } from "@/features/servicedesk/api";
 import { formatSeconds } from "@/features/servicedesk/sla";
+import { useDeskTerms } from "@/features/servicedesk/terms";
 
 const route = getRouteApi("/app/projects/$projectKey/settings/slas");
 
@@ -345,6 +346,7 @@ function MetricEditor({
 }) {
   const { statuses } = useProjectStatuses(projectKey);
   const { data: types = [] } = useQuery(requestTypesQuery(projectKey));
+  const terms = useDeskTerms(projectKey);
   const where = `metrics[${index}]`;
   const setGoal = (i: number, g: SlaGoal) => onChange({ ...m, goals: m.goals.map((x, j) => (j === i ? g : x)) });
   const moveGoal = (i: number, d: number) => {
@@ -352,7 +354,7 @@ function MetricEditor({
     [goals[i], goals[i + d]] = [goals[i + d], goals[i]];
     onChange({ ...m, goals });
   };
-  const stops = m.metric === "first_response" ? "stops at the team's first reply to the customer" : "stops when the request is resolved (reaches a done status)";
+  const stops = m.metric === "first_response" ? `stops at the team's first reply to the ${terms.one}` : "stops when the request is resolved (reaches a done status)";
   return (
     <SettingsSection
       title={

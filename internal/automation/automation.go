@@ -328,6 +328,10 @@ func (s *Service) HandleDomainEvent(ctx context.Context, ev jobs.DomainEvent) er
 			s.Log.Warn("notifications failed", "event", ev.Event, "error", err)
 		}
 	}
+	// A confidential request stays with its agents: no webhook, chat message or rule sees it.
+	if confidential, _ := data["confidential"].(bool); confidential {
+		return nil
+	}
 	if err := s.dispatchWebhooks(ctx, ev, data); err != nil {
 		return err
 	}
@@ -389,6 +393,10 @@ func (s *Service) record(ctx context.Context, ruleID uuid.UUID, issueID *uuid.UU
 func (s *Service) runRule(ctx context.Context, rule dbq.AutomationRule, issueID uuid.UUID, ev jobs.DomainEvent, data map[string]any) {
 	issue, err := s.Q.GetIssue(ctx, issueID)
 	if err != nil {
+		return
+	}
+	// Rules leave confidential requests alone (a scheduled rule's query can still match them).
+	if confidential, err := tracker.IsConfidential(ctx, s.Q, issueID); err != nil || confidential {
 		return
 	}
 	p, err := s.Q.GetProject(ctx, issue.ProjectID)

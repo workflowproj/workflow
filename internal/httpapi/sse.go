@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/workflowproj/workflow/internal/apperr"
+	"github.com/workflowproj/workflow/internal/db/dbq"
 	"github.com/workflowproj/workflow/internal/identity"
 )
 
@@ -81,6 +82,18 @@ func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
 		case ev, ok := <-events:
 			if !ok {
 				return
+			}
+			// A confidential request's events are for its request type's agents only.
+			if ev.Confidential != nil {
+				uid := a.UserID()
+				if uid == nil {
+					continue
+				}
+				ok, err := s.Q.IsRequestTypeAgent(r.Context(), dbq.IsRequestTypeAgentParams{RequestTypeID: *ev.Confidential, UserID: *uid})
+				if err != nil || !ok {
+					continue
+				}
+				ev.Confidential = nil
 			}
 			b, _ := json.Marshal(ev)
 			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev.Type, b)

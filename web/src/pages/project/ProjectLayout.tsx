@@ -4,6 +4,7 @@ import { hasPermission, useProject } from "@/api/queries";
 import { PageSpinner, TabLinks } from "@/components/ui";
 import { ErrorBox } from "@/components/ErrorBox";
 import { ArchivedBanner } from "@/features/projects/archive";
+import { useDeskTerms } from "@/features/servicedesk/terms";
 import { ProjectAvatar } from "@/layout/AppShell";
 import { useProjectEvents } from "@/lib/events";
 import { isProgramme } from "@/lib/project";
@@ -15,6 +16,7 @@ export function ProjectLayout() {
   const { projectKey } = route.useParams();
   const { data: project, isLoading, error } = useProject(projectKey);
   useProjectEvents(project?.key);
+  const terms = useDeskTerms(project?.key, project?.template === "service");
   if (isLoading) return <PageSpinner />;
   if (error || !project) return <div className="p-6"><ErrorBox error={error ?? new Error("Project not found")} /></div>;
   const params = { projectKey: project.key };
@@ -46,7 +48,7 @@ export function ProjectLayout() {
         { label: "Board", to: "/projects/$projectKey/board" as const, params },
         { label: "Issues", to: "/projects/$projectKey/issues" as const, params },
         ...section,
-        { label: "Customers", to: "/projects/$projectKey/customers" as const, params },
+        { label: terms.Many, to: "/projects/$projectKey/customers" as const, params },
         { label: "Reports", to: "/projects/$projectKey/reports" as const, params },
       ]
     : [

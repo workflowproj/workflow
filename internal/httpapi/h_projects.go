@@ -30,6 +30,17 @@ func (s *Server) ListProjectTemplates(ctx context.Context, _ api.ListProjectTemp
 				v.Workflows = append(v.Workflows, doc.Name)
 			}
 		}
+		if t.ID == tracker.ServiceTemplate {
+			starters := []api.TemplateStarter{}
+			for _, st := range tracker.ServiceStarters() {
+				sv := api.TemplateStarter{Id: api.DeskStarter(st.ID), Name: st.Name, Description: st.Description, IssueTypes: []api.TemplateIssueType{}}
+				for _, it := range st.Template.IssueTypes {
+					sv.IssueTypes = append(sv.IssueTypes, api.TemplateIssueType{Key: it.Key, Name: it.Name, Level: it.Level})
+				}
+				starters = append(starters, sv)
+			}
+			v.Starters = &starters
+		}
 		out = append(out, v)
 	}
 	return out, nil
@@ -114,7 +125,7 @@ func (s *Server) CreateProject(ctx context.Context, req api.CreateProjectRequest
 	if b.Access != nil && *b.Access == api.ProjectAccessPrivate {
 		openRole = ""
 	}
-	p, err := s.Tracker.CreateProject(ctx, a, tracker.ProjectInput{Key: b.Key, Name: b.Name, Description: deref(b.Description), Template: b.Template, OpenRoleKey: openRole, RisksDecisions: b.RisksDecisions, Licences: b.Licences})
+	p, err := s.Tracker.CreateProject(ctx, a, tracker.ProjectInput{Key: b.Key, Name: b.Name, Description: deref(b.Description), Template: b.Template, OpenRoleKey: openRole, RisksDecisions: b.RisksDecisions, Licences: b.Licences, DeskStarter: string(deref(b.DeskStarter))})
 	if err != nil {
 		return nil, err
 	}

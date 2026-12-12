@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, CircleX, ExternalLink, ShieldCheck, UserPlus, X } from "lucide-react";
+import { CheckCircle2, CircleX, ExternalLink, Lock, ShieldCheck, UserPlus, X } from "lucide-react";
 import { api, unwrap } from "@/api/client";
 import { Badge, Button, IconButton, Input, Select, Textarea, useToast } from "@/components/ui";
 import { ErrorBox } from "@/components/ErrorBox";
@@ -10,6 +10,7 @@ import { useIssue } from "@/features/issues/issue-context";
 import { requestTypesQuery, serviceRequestQuery, type Approval, type ServiceRequest } from "./api";
 import { SlaBadge } from "./bits";
 import { formatSeconds } from "./sla";
+import { useDeskTerms } from "./terms";
 
 /**
  * RequestPanel is the service-request side of an issue in a service project: its request type
@@ -68,6 +69,7 @@ export function RequestPanel() {
 
 function RequestType({ request: r }: { request: ServiceRequest }) {
   const { issue } = useIssue();
+  const terms = useDeskTerms(issue.projectKey);
   const qc = useQueryClient();
   const toast = useToast();
   const { data: types = [] } = useQuery(requestTypesQuery(issue.projectKey));
@@ -85,13 +87,21 @@ function RequestType({ request: r }: { request: ServiceRequest }) {
         Request type
       </label>
       <Select id="request-type" disabled={!issue.permissions.edit || set.isPending} value={r.requestType?.id ?? ""} onChange={(e) => e.target.value && set.mutate(e.target.value)}>
-        {!r.requestType && <option value="">None: not shown to the customer</option>}
+        {!r.requestType && <option value="">None: not shown to the {terms.one}</option>}
         {types.map((t) => (
           <option key={t.id} value={t.id}>
             {t.name}
           </option>
         ))}
       </Select>
+      {r.confidential && (
+        <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted">
+          <Badge tone="danger">
+            <Lock aria-hidden className="size-3" /> Confidential
+          </Badge>
+          <span>Only this request type's agents see it.</span>
+        </p>
+      )}
       {r.channel === "email" && <p className="mt-1 text-xs text-muted">Raised by email.</p>}
       {r.customerVisible && issue.reporter && (
         <p className="mt-1 text-xs text-muted">

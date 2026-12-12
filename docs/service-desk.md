@@ -11,14 +11,14 @@ This is a first cut. What it covers, and what it does not yet, is listed under
 
 ## Setting up a help desk
 
-1. **Projects → New project**, template **Service desk**. Service projects are private unless
-   you choose otherwise: everyone who can browse the project works there as an agent and reads
-   internal notes, so only add your team (Project settings → Members). An open service project
-   shows a warning in its help centre settings.
-2. The project comes ready to use: a *Service request* workflow, three issue types (Service
-   request, Incident, Change), four starter request types, six queues and SLAs on business
-   hours (Monday to Friday, 09:00–17:00 UTC). Adjust them in **Project settings**: *Help
-   centre*, *Request types*, *Queues* and *SLAs*.
+1. **Projects → New project**, template **Service desk**, and under *Start with* the kind of
+   team (see [Starters](#starters)). Service projects are private unless you choose otherwise:
+   everyone who can browse the project works there as an agent and reads internal notes, so
+   only add your team (Project settings → Members). An open service project shows a warning in
+   its help centre settings.
+2. The project comes ready to use: a *Service request* workflow, the starter's issue types and
+   request types, six queues and SLAs on business hours (Monday to Friday, 09:00–17:00 UTC).
+   Adjust them in **Project settings**: *Help centre*, *Request types*, *Queues* and *SLAs*.
 3. **Customers** (a tab of the project): add the people you support by email. Someone without
    an account gets a customer account and an invitation email to choose a password (this needs
    local accounts, see [identity.md](identity.md#local-accounts)); people who already have an
@@ -28,6 +28,35 @@ This is a first cut. What it covers, and what it does not yet, is listed under
    (project `member` and `admin` roles) add and remove customers.
 4. Share the help centre's address, `WFM_PUBLIC_URL/portal/KEY`, shown in Project settings →
    Help centre.
+
+### Starters
+
+A service desk is not only for IT. The starter decides what a new desk begins with; all of it
+can be changed afterwards, and the desk works the same whichever you pick.
+
+| Starter | Issue types | Request types | Calls the people it supports |
+|---|---|---|---|
+| **IT help desk** (the default) | Service request, Incident, Change | Get IT help, Report a problem, Request new hardware, Request a change | customers |
+| **HR service desk** | HR request, Case | Ask HR a question, Leave or absence, Change my details, Request a letter, New starter or leaver, Raise a concern | employees |
+| **General service desk** | Request, Problem | Ask a question, Make a request, Report a problem | requesters |
+
+The HR and general starters name the waiting status *Waiting for requester* instead of
+*Waiting for customer*; the desk treats the two alike. Through the API the starter is
+`deskStarter` (`it`, `hr` or `general`) on `POST /projects`, and `GET /project-templates`
+lists them under the service template.
+
+In an HR desk *Raise a concern* starts as a [confidential request type](#confidential-request-types)
+with the person who created the desk as its only agent; name the others in Project settings →
+Request types. Every other request is read by everyone who works in the project, so keep the
+project private and its members to the HR team.
+
+### Wording
+
+Project settings → Help centre → *The people you support are called*: customers, employees,
+colleagues, clients or requesters. The team's screens in that project follow it (the
+*Employees* tab, *Reply to employee*, the settings' descriptions). It is wording only: the
+people are still accounts with the organisation role `customer` where they have no other
+access, and the API (`requesterTerm` on the service desk) and its paths keep their names.
 
 ### Who can raise requests
 
@@ -73,9 +102,10 @@ A customer is a person with the organisation role `customer`:
 
 ## Request types and forms
 
-A request type is something people can ask for (*Get IT help*, *Request new hardware*). Each
-has a name, description, icon, a group heading in the help centre, an order, the issue type it
-creates, an ordered form, and optionally an approval.
+A request type is something people can ask for (*Get IT help*, *Request new hardware*, *Leave
+or absence*). Each has a name, description, icon (IT, people, calendar, money and other
+general ones), a group heading in the help centre, an order, the issue type it creates, an
+ordered form, and optionally an approval.
 
 The **form** maps each question to an issue field: summary, description, priority, due date, or
 a custom field of type text, URL, number, date, checkbox, select or multiselect that applies to
@@ -116,6 +146,42 @@ An issue with a request type is a **service request**: its reporter and the peop
 with see it in the help centre. Agents can create issues in a service project as usual; they
 are not shown to anyone in the help centre until given a request type (Service request panel →
 *Request type*).
+
+### Confidential request types
+
+Some requests should not be read by everyone on the desk: a grievance, a disciplinary case, a
+whistleblowing report. Turn on **Only named agents see these requests** on the request type
+(Project settings → Request types → edit) and name its **agents**, people who work in the
+project. From then on:
+
+- Only those agents open, search for or work the type's requests. To everyone else in the
+  project, project and organisation admins included, the requests do not exist: the issue
+  answers "not found", and search, boards, queues, filters, dashboards, reports, exports, the
+  timesheet, notifications, mentions, live updates and the MCP server leave them out.
+- The person who raised a request, the people it is shared with and its approvers follow it in
+  the help centre and by email as usual.
+- Webhooks, automation rules, chat channels, Slack previews and `/wfm` commands, and commit
+  or pull request links never see or change a confidential request. SLAs, approvals and the
+  emails to the requester work as for any request.
+- A confidential request stands alone: it has no parent, sub-tasks, links, sprint or release
+  and cannot move to another project, because each of those would show it beside other work.
+  The API answers `409 confidential_request`. For the same reason a type can't be made
+  confidential while one of its requests has any of those, and an issue that has them can't
+  be given a confidential type.
+- It is assigned to and watched by the type's agents only. Someone taken off the agents
+  loses the requests assigned to them and the notifications they held about them.
+
+Who the agents are is changed by one of them or by an organisation admin, never by a project
+admin who is not an agent; so is turning confidentiality off, which shows the type's requests
+to the whole desk again. Each change is on the audit log (`request_type.confidential`) with
+the agents' ids. Only an agent of the type gives it to an existing issue (Service request
+panel → *Request type*).
+
+What it does not hide: that the type exists and how many requests it has (the request type
+list shows a count, and issue numbers skip), and the audit log's record that a request was
+deleted (its key, not its summary). People who administer the server or its database read
+everything, as with any data in Workflow. An organisation admin can make themselves an agent;
+the audit log shows it.
 
 ## The conversation: replies and internal notes
 
@@ -358,6 +424,12 @@ adds nothing twice. Their content is kept for 30 days and the record of them for
   DMARC pass. A sender's address is otherwise taken at its word, as email always is: anyone
   who can send mail as a customer can add to that customer's requests, which is why agents and
   approvers can't act by email.
+- [Confidential request types](#confidential-request-types) are enforced where issues are
+  read (`internal/tracker/confidential.go`): the single-issue loader, the base of every search,
+  the one function that makes notifications, and the event bus (live updates per subscriber;
+  webhooks, rules and chat not at all). Database triggers refuse what would tie a confidential
+  request to another issue, whichever code path writes.
+  `internal/integration/servicedesk_confidential_test.go` checks each of these.
 - The integration tests in `internal/integration/servicedesk_test.go` check that customers can
   never list or read other customers' requests or see internal notes — through the portal and
   agent APIs, search, live updates, emails, attachments, history, MCP and webhook payloads —
@@ -369,7 +441,8 @@ Agents: `GET`/`PATCH /projects/{key}/service-desk` (`releaseNotesProjectKeys` ch
 new's projects; `emailAddress`, `emailRequestTypeId` and `emailSenders` set up email),
 `GET /projects/{key}/service-desk/emails` (the last 50 emails, project admins), `…/request-types`,
 `…/customers`, `…/queues` (and `/queues/{id}/issues`), `GET`/`PUT /projects/{key}/slas`,
-`GET`/`PATCH /issues/{key}/request` (request type, SLAs, approvals, participants),
+`GET`/`PATCH /issues/{key}/request` (request type, SLAs, approvals, participants; `confidential`
+says whether only the type's agents see it), a request type's `confidential` and `agentIds`,
 `POST /issues/{key}/participants`, `POST /issues/{key}/approvals/{id}`.
 
 Help centre: `GET /portal/projects`, `GET /portal/projects/{key}`,
@@ -394,8 +467,10 @@ Not included yet:
   agent's attachment with the customer (paste a link in a reply, or ask them to attach it).
 - Automation comments are always internal; there is no rule action that replies to the customer.
 - The service desk relies on the workflow's status names *Pending approval* and *Waiting for
-  customer* (approvals and the customer-reply rule); renaming those statuses turns those
-  features off for the desk.
+  customer* or *Waiting for requester* (approvals and the customer-reply rule); renaming those
+  statuses turns those features off for the desk.
+- Confidentiality is per request type, not per request, and its agents are named people (not
+  groups or roles).
 - Recomputing an SLA applies the current goal and calendar to the whole history of a request;
   clocks do not remember the goal that applied at the time.
 - `sla.breached` is raised by a check that runs every minute. A clock that goes over its goal and

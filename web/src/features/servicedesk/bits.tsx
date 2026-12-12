@@ -1,4 +1,4 @@
-import { Bug, CircleHelp, FileText, KeyRound, Laptop, LifeBuoy, Repeat, ShieldCheck, Timer } from "lucide-react";
+import { Banknote, Briefcase, Bug, CalendarDays, CircleHelp, FileText, Heart, House, KeyRound, Laptop, LifeBuoy, MessageCircle, Repeat, Shield, ShieldCheck, Star, Timer, User, Users } from "lucide-react";
 import { cn } from "@/lib/cn";
 import type { Sla } from "./api";
 import { slaStatus } from "./sla";
@@ -12,6 +12,16 @@ const icons: Record<string, typeof Bug> = {
   question: CircleHelp,
   change: Repeat,
   document: FileText,
+  person: User,
+  people: Users,
+  calendar: CalendarDays,
+  money: Banknote,
+  heart: Heart,
+  briefcase: Briefcase,
+  home: House,
+  shield: Shield,
+  chat: MessageCircle,
+  star: Star,
 };
 
 export const REQUEST_TYPE_ICONS = Object.keys(icons);

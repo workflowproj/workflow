@@ -48,7 +48,10 @@ type ApprovalConfig struct {
 }
 
 // Icons offered for request types (the portal draws them).
-var Icons = []string{"help", "bug", "laptop", "key", "access", "question", "change", "document"}
+var Icons = []string{
+	"help", "bug", "laptop", "key", "access", "question", "change", "document",
+	"person", "people", "calendar", "money", "heart", "briefcase", "home", "shield", "chat", "star",
+}
 
 // systemFields are the issue fields a form may ask for besides custom fields.
 var systemFields = map[string]api.FormFieldType{
@@ -429,13 +432,27 @@ func (s *Service) CreateRequestType(ctx context.Context, actor *authz.Actor, ref
 		}
 		v.params.Position = int32(n)
 	}
-	rt, err := s.Q.CreateRequestType(ctx, v.params)
+	agents, err := s.confidentialAgents(ctx, actor, p, dbq.RequestType{}, in)
+	if err != nil {
+		return api.RequestType{}, err
+	}
+	var rt dbq.RequestType
+	err = s.tx(ctx, func(_ pgx.Tx, q *dbq.Queries) error {
+		var err error
+		if rt, err = q.CreateRequestType(ctx, v.params); err != nil {
+			return err
+		}
+		if rt, err = setConfidential(ctx, q, actor, p, rt, agents); err != nil {
+			return err
+		}
+		tracker.Audit(ctx, q, actor, "request_type.create", "request_type", rt.ID.String(), &p.ID, map[string]any{"name": rt.Name})
+		return nil
+	})
 	if db.IsUniqueViolation(err) {
 		return api.RequestType{}, apperr.Conflict("duplicate_request_type", "%s already has a request type called %q", p.Key, v.params.Name)
 	} else if err != nil {
 		return api.RequestType{}, err
 	}
-	tracker.Audit(ctx, s.Q, actor, "request_type.create", "request_type", rt.ID.String(), &p.ID, map[string]any{"name": rt.Name})
 	return s.requestTypeView(ctx, p, rt)
 }
 
@@ -465,16 +482,30 @@ func (s *Service) UpdateRequestType(ctx context.Context, actor *authz.Actor, id 
 		v.params.Position = rt.Position
 	}
 	c := v.params
-	rt, err = s.Q.UpdateRequestType(ctx, dbq.UpdateRequestTypeParams{
-		ID: rt.ID, Name: c.Name, Description: c.Description, Icon: c.Icon, IssueTypeID: c.IssueTypeID,
-		PortalGroup: c.PortalGroup, Position: c.Position, Form: c.Form, Approval: c.Approval,
+	agents, err := s.confidentialAgents(ctx, actor, p, rt, in)
+	if err != nil {
+		return api.RequestType{}, err
+	}
+	err = s.tx(ctx, func(_ pgx.Tx, q *dbq.Queries) error {
+		var err error
+		rt, err = q.UpdateRequestType(ctx, dbq.UpdateRequestTypeParams{
+			ID: rt.ID, Name: c.Name, Description: c.Description, Icon: c.Icon, IssueTypeID: c.IssueTypeID,
+			PortalGroup: c.PortalGroup, Position: c.Position, Form: c.Form, Approval: c.Approval,
+		})
+		if err != nil {
+			return err
+		}
+		if rt, err = setConfidential(ctx, q, actor, p, rt, agents); err != nil {
+			return err
+		}
+		tracker.Audit(ctx, q, actor, "request_type.update", "request_type", rt.ID.String(), &p.ID, map[string]any{"name": rt.Name})
+		return nil
 	})
 	if db.IsUniqueViolation(err) {
 		return api.RequestType{}, apperr.Conflict("duplicate_request_type", "%s already has a request type called %q", p.Key, c.Name)
 	} else if err != nil {
 		return api.RequestType{}, err
 	}
-	tracker.Audit(ctx, s.Q, actor, "request_type.update", "request_type", rt.ID.String(), &p.ID, map[string]any{"name": rt.Name})
 	return s.requestTypeView(ctx, p, rt)
 }
 
@@ -516,6 +547,16 @@ func (s *Service) requestTypeView(ctx context.Context, p dbq.Project, rt dbq.Req
 	v := api.RequestType{
 		Id: rt.ID, Name: rt.Name, Description: rt.Description, Icon: rt.Icon, IssueType: tracker.TypeRef(it),
 		Group: rt.PortalGroup, Position: int(rt.Position), Fields: []api.RequestFormField{}, RequestCount: int(n),
+		Confidential: rt.Confidential, Agents: []api.User{},
+	}
+	if rt.Confidential {
+		agents, err := s.Q.RequestTypeAgents(ctx, rt.ID)
+		if err != nil {
+			return api.RequestType{}, err
+		}
+		for _, a := range agents {
+			v.Agents = append(v.Agents, tracker.UserView(a.User))
+		}
 	}
 	for _, f := range resolved {
 		ff := api.RequestFormField{Field: f.Field, Label: f.Label, Required: f.Required, Type: ptr(f.Type)}
@@ -564,4 +605,138 @@ func conditionView(c *Condition) *api.FormCondition {
 		return nil
 	}
 	return &api.FormCondition{Field: c.Field, Values: c.Values}
+}
+
+// ---------------------------------------------------------------------------
+// Confidential request types (see tracker/confidential.go for how they are enforced)
+
+// confidentialChange is what a request type's input asks of its confidentiality: nil leaves
+// it as it is.
+type confidentialChange struct {
+	confidential bool
+	agents       []uuid.UUID
+}
+
+// confidentialAgents validates the confidential part of a request type's input against the
+// type as it is (the zero value for a new one): a confidential type names at least one agent,
+// and its agents work in the project.
+func (s *Service) confidentialAgents(ctx context.Context, actor *authz.Actor, p dbq.Project, rt dbq.RequestType, in api.RequestTypeInput) (*confidentialChange, error) {
+	if in.Confidential == nil && in.AgentIds == nil {
+		return nil, nil
+	}
+	c := confidentialChange{confidential: rt.Confidential}
+	if in.Confidential != nil {
+		c.confidential = *in.Confidential
+	}
+	var current []uuid.UUID
+	if rt.Confidential {
+		var err error
+		if current, err = s.Q.RequestTypeAgentIDs(ctx, rt.ID); err != nil {
+			return nil, err
+		}
+	}
+	// Who reads a confidential type's requests is changed by its agents, or by an
+	// organisation admin (who is on the audit log for it): a project admin who is not an
+	// agent cannot let themselves in.
+	mayOpen := func() error {
+		uid := actor.UserID()
+		if actor.Privileged() || actor.IsOrgAdmin() || (uid != nil && slices.Contains(current, *uid)) {
+			return nil
+		}
+		return apperr.Forbidden("%s is confidential: only its agents or an organisation admin change who sees its requests", rt.Name)
+	}
+	if !c.confidential {
+		if rt.Confidential {
+			return &c, mayOpen()
+		}
+		return &c, nil
+	}
+	if in.AgentIds == nil {
+		c.agents = current
+	} else {
+		for _, id := range *in.AgentIds {
+			if slices.Contains(c.agents, id) {
+				continue
+			}
+			u, err := s.Q.GetUser(ctx, id)
+			if err != nil {
+				return nil, apperr.Invalid("agentIds", "unknown person %s", id)
+			}
+			if ok, err := s.Tracker.UserCanBrowse(ctx, u, p); err != nil {
+				return nil, err
+			} else if !ok {
+				return nil, apperr.Invalid("agentIds", "%s does not work in %s: add them to the project first", u.DisplayName, p.Key)
+			}
+			c.agents = append(c.agents, id)
+		}
+	}
+	if len(c.agents) == 0 {
+		return nil, apperr.Invalid("agentIds", "a confidential request type needs at least one agent, or nobody could work its requests")
+	}
+	if rt.Confidential && !sameIDs(current, c.agents) {
+		return &c, mayOpen()
+	}
+	return &c, nil
+}
+
+// setConfidential applies a confidentialChange in the request type's transaction and records
+// who can read its requests from now on.
+func setConfidential(ctx context.Context, q *dbq.Queries, actor *authz.Actor, p dbq.Project, rt dbq.RequestType, c *confidentialChange) (dbq.RequestType, error) {
+	if c == nil {
+		return rt, nil
+	}
+	before, err := q.RequestTypeAgentIDs(ctx, rt.ID)
+	if err != nil {
+		return rt, err
+	}
+	if c.confidential != rt.Confidential {
+		if err := q.SetRequestTypeConfidential(ctx, dbq.SetRequestTypeConfidentialParams{ID: rt.ID, Confidential: c.confidential}); err != nil {
+			return rt, err
+		}
+	}
+	keep := c.agents
+	if keep == nil {
+		keep = []uuid.UUID{}
+	}
+	if err := q.RemoveRequestTypeAgents(ctx, dbq.RemoveRequestTypeAgentsParams{RequestTypeID: rt.ID, Keep: keep}); err != nil {
+		return rt, err
+	}
+	for _, id := range c.agents {
+		if err := q.AddRequestTypeAgent(ctx, dbq.AddRequestTypeAgentParams{RequestTypeID: rt.ID, UserID: id}); err != nil {
+			return rt, err
+		}
+	}
+	slices.SortFunc(before, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	after := slices.Clone(keep)
+	slices.SortFunc(after, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	if c.confidential != rt.Confidential || !slices.Equal(before, after) {
+		tracker.Audit(ctx, q, actor, "request_type.confidential", "request_type", rt.ID.String(), &p.ID,
+			map[string]any{"name": rt.Name, "confidential": c.confidential, "agents": after})
+	}
+	rt.Confidential = c.confidential
+	return rt, closeRanks(ctx, q, rt.ID, c.confidential)
+}
+
+// closeRanks takes a confidential type's requests away from the people who are not its
+// agents: what they were told about them, and the requests assigned to them.
+func closeRanks(ctx context.Context, q *dbq.Queries, requestType uuid.UUID, confidential bool) error {
+	if !confidential {
+		return nil
+	}
+	if err := q.PurgeConfidentialNotifications(ctx, &requestType); err != nil {
+		return err
+	}
+	return q.UnassignNonAgents(ctx, &requestType)
+}
+
+func sameIDs(a, b []uuid.UUID) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for _, id := range a {
+		if !slices.Contains(b, id) {
+			return false
+		}
+	}
+	return true
 }

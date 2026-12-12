@@ -113,7 +113,7 @@ func (s *Service) OpenForm(ctx context.Context, j jobs.SlackOpenForm) error {
 
 // card describes an issue for a preview, if chat may show it to a whole channel.
 func (s *Service) card(ctx context.Context, visible map[string]bool, names map[string]string, key string) (chat.Message, bool) {
-	issue, err := s.Tracker.ResolveIssue(ctx, s.Q, key)
+	issue, err := s.Tracker.ResolveOpenIssue(ctx, s.Q, key)
 	if err != nil {
 		return chat.Message{}, false
 	}

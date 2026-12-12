@@ -42,6 +42,20 @@ func (q *Queries) AddParticipant(ctx context.Context, arg AddParticipantParams) 
 	return err
 }
 
+const addRequestTypeAgent = `-- name: AddRequestTypeAgent :exec
+INSERT INTO request_type_agents (request_type_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
+`
+
+type AddRequestTypeAgentParams struct {
+	RequestTypeID uuid.UUID
+	UserID        uuid.UUID
+}
+
+func (q *Queries) AddRequestTypeAgent(ctx context.Context, arg AddRequestTypeAgentParams) error {
+	_, err := q.db.Exec(ctx, addRequestTypeAgent, arg.RequestTypeID, arg.UserID)
+	return err
+}
+
 const addServiceCustomer = `-- name: AddServiceCustomer :exec
 INSERT INTO service_customers (project_id, user_id, added_by) VALUES ($1, $2, $3)
 ON CONFLICT DO NOTHING
@@ -89,6 +103,19 @@ func (q *Queries) AllSLACalendars(ctx context.Context) ([]SlaCalendar, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const confidentialTypeOfIssue = `-- name: ConfidentialTypeOfIssue :one
+SELECT rt.id FROM service_requests sr JOIN request_types rt ON rt.id = sr.request_type_id
+WHERE sr.issue_id = $1 AND rt.confidential
+`
+
+// The confidential request type of an issue (no row: the issue is not confidential).
+func (q *Queries) ConfidentialTypeOfIssue(ctx context.Context, issueID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, confidentialTypeOfIssue, issueID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const countRequestTypes = `-- name: CountRequestTypes :one
@@ -199,7 +226,7 @@ const createRequestType = `-- name: CreateRequestType :one
 
 INSERT INTO request_types (project_id, name, description, icon, issue_type_id, portal_group, position, form, approval)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, project_id, name, description, icon, issue_type_id, portal_group, position, form, approval, created_at, updated_at
+RETURNING id, project_id, name, description, icon, issue_type_id, portal_group, position, form, approval, created_at, updated_at, confidential
 `
 
 type CreateRequestTypeParams struct {
@@ -242,6 +269,7 @@ func (q *Queries) CreateRequestType(ctx context.Context, arg CreateRequestTypePa
 		&i.Approval,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Confidential,
 	)
 	return i, err
 }
@@ -291,21 +319,28 @@ func (q *Queries) CreateSLAGoal(ctx context.Context, arg CreateSLAGoalParams) (S
 
 const createServiceDesk = `-- name: CreateServiceDesk :one
 
-INSERT INTO service_desks (project_id, portal_name, portal_description) VALUES ($1, $2, $3)
+INSERT INTO service_desks (project_id, portal_name, portal_description, requester_term)
+VALUES ($1, $2, $3, $4)
 ON CONFLICT (project_id) DO UPDATE SET updated_at = now()
-RETURNING project_id, portal_name, portal_description, portal_access, self_signup, created_at, updated_at, email_address, email_request_type_id, email_senders
+RETURNING project_id, portal_name, portal_description, portal_access, self_signup, created_at, updated_at, email_address, email_request_type_id, email_senders, requester_term
 `
 
 type CreateServiceDeskParams struct {
 	ProjectID         uuid.UUID
 	PortalName        string
 	PortalDescription string
+	RequesterTerm     string
 }
 
 // ---------------------------------------------------------------------------
 // Service desks and their customers
 func (q *Queries) CreateServiceDesk(ctx context.Context, arg CreateServiceDeskParams) (ServiceDesk, error) {
-	row := q.db.QueryRow(ctx, createServiceDesk, arg.ProjectID, arg.PortalName, arg.PortalDescription)
+	row := q.db.QueryRow(ctx, createServiceDesk,
+		arg.ProjectID,
+		arg.PortalName,
+		arg.PortalDescription,
+		arg.RequesterTerm,
+	)
 	var i ServiceDesk
 	err := row.Scan(
 		&i.ProjectID,
@@ -318,6 +353,7 @@ func (q *Queries) CreateServiceDesk(ctx context.Context, arg CreateServiceDeskPa
 		&i.EmailAddress,
 		&i.EmailRequestTypeID,
 		&i.EmailSenders,
+		&i.RequesterTerm,
 	)
 	return i, err
 }
@@ -489,7 +525,7 @@ func (q *Queries) GetQueue(ctx context.Context, id uuid.UUID) (ServiceQueue, err
 }
 
 const getRequestType = `-- name: GetRequestType :one
-SELECT id, project_id, name, description, icon, issue_type_id, portal_group, position, form, approval, created_at, updated_at FROM request_types WHERE id = $1
+SELECT id, project_id, name, description, icon, issue_type_id, portal_group, position, form, approval, created_at, updated_at, confidential FROM request_types WHERE id = $1
 `
 
 func (q *Queries) GetRequestType(ctx context.Context, id uuid.UUID) (RequestType, error) {
@@ -508,6 +544,7 @@ func (q *Queries) GetRequestType(ctx context.Context, id uuid.UUID) (RequestType
 		&i.Approval,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Confidential,
 	)
 	return i, err
 }
@@ -533,7 +570,7 @@ func (q *Queries) GetSLACalendar(ctx context.Context, id uuid.UUID) (SlaCalendar
 }
 
 const getServiceDesk = `-- name: GetServiceDesk :one
-SELECT project_id, portal_name, portal_description, portal_access, self_signup, created_at, updated_at, email_address, email_request_type_id, email_senders FROM service_desks WHERE project_id = $1
+SELECT project_id, portal_name, portal_description, portal_access, self_signup, created_at, updated_at, email_address, email_request_type_id, email_senders, requester_term FROM service_desks WHERE project_id = $1
 `
 
 func (q *Queries) GetServiceDesk(ctx context.Context, projectID uuid.UUID) (ServiceDesk, error) {
@@ -550,6 +587,7 @@ func (q *Queries) GetServiceDesk(ctx context.Context, projectID uuid.UUID) (Serv
 		&i.EmailAddress,
 		&i.EmailRequestTypeID,
 		&i.EmailSenders,
+		&i.RequesterTerm,
 	)
 	return i, err
 }
@@ -569,6 +607,33 @@ func (q *Queries) GetServiceRequest(ctx context.Context, issueID uuid.UUID) (Ser
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const hiddenRequestTypes = `-- name: HiddenRequestTypes :many
+SELECT rt.id FROM request_types rt
+WHERE rt.confidential
+  AND NOT EXISTS (SELECT 1 FROM request_type_agents a WHERE a.request_type_id = rt.id AND a.user_id = $1::uuid)
+`
+
+// The confidential request types a person is not an agent of (every one, without a person).
+func (q *Queries) HiddenRequestTypes(ctx context.Context, userID *uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, hiddenRequestTypes, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const isApprover = `-- name: IsApprover :one
@@ -601,6 +666,22 @@ type IsParticipantParams struct {
 
 func (q *Queries) IsParticipant(ctx context.Context, arg IsParticipantParams) (bool, error) {
 	row := q.db.QueryRow(ctx, isParticipant, arg.IssueID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const isRequestTypeAgent = `-- name: IsRequestTypeAgent :one
+SELECT EXISTS (SELECT 1 FROM request_type_agents WHERE request_type_id = $1 AND user_id = $2)
+`
+
+type IsRequestTypeAgentParams struct {
+	RequestTypeID uuid.UUID
+	UserID        uuid.UUID
+}
+
+func (q *Queries) IsRequestTypeAgent(ctx context.Context, arg IsRequestTypeAgentParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isRequestTypeAgent, arg.RequestTypeID, arg.UserID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -655,6 +736,36 @@ func (q *Queries) IssueSLAsFor(ctx context.Context, ids []uuid.UUID) ([]IssueSla
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const issuesOfRequestTypes = `-- name: IssuesOfRequestTypes :many
+SELECT issue_id FROM service_requests WHERE issue_id = ANY($1::uuid[]) AND request_type_id = ANY($2::uuid[])
+`
+
+type IssuesOfRequestTypesParams struct {
+	IssueIds       []uuid.UUID
+	RequestTypeIds []uuid.UUID
+}
+
+// Which of the issues are requests of one of the request types.
+func (q *Queries) IssuesOfRequestTypes(ctx context.Context, arg IssuesOfRequestTypesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, issuesOfRequestTypes, arg.IssueIds, arg.RequestTypeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var issue_id uuid.UUID
+		if err := rows.Scan(&issue_id); err != nil {
+			return nil, err
+		}
+		items = append(items, issue_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -901,7 +1012,7 @@ func (q *Queries) ListQueues(ctx context.Context, projectID uuid.UUID) ([]Servic
 }
 
 const listRequestTypes = `-- name: ListRequestTypes :many
-SELECT id, project_id, name, description, icon, issue_type_id, portal_group, position, form, approval, created_at, updated_at FROM request_types WHERE project_id = $1 ORDER BY position, lower(name)
+SELECT id, project_id, name, description, icon, issue_type_id, portal_group, position, form, approval, created_at, updated_at, confidential FROM request_types WHERE project_id = $1 ORDER BY position, lower(name)
 `
 
 func (q *Queries) ListRequestTypes(ctx context.Context, projectID uuid.UUID) ([]RequestType, error) {
@@ -926,6 +1037,7 @@ func (q *Queries) ListRequestTypes(ctx context.Context, projectID uuid.UUID) ([]
 			&i.Approval,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Confidential,
 		); err != nil {
 			return nil, err
 		}
@@ -1096,7 +1208,7 @@ func (q *Queries) ListServiceCustomers(ctx context.Context, arg ListServiceCusto
 }
 
 const listServiceDesks = `-- name: ListServiceDesks :many
-SELECT service_desks.project_id, service_desks.portal_name, service_desks.portal_description, service_desks.portal_access, service_desks.self_signup, service_desks.created_at, service_desks.updated_at, service_desks.email_address, service_desks.email_request_type_id, service_desks.email_senders, projects.id, projects.key, projects.name, projects.description, projects.lead_id, projects.template, projects.open_role_id, projects.issue_counter, projects.archived_at, projects.created_at, projects.updated_at, projects.risks_decisions, projects.archived_by, projects.licences
+SELECT service_desks.project_id, service_desks.portal_name, service_desks.portal_description, service_desks.portal_access, service_desks.self_signup, service_desks.created_at, service_desks.updated_at, service_desks.email_address, service_desks.email_request_type_id, service_desks.email_senders, service_desks.requester_term, projects.id, projects.key, projects.name, projects.description, projects.lead_id, projects.template, projects.open_role_id, projects.issue_counter, projects.archived_at, projects.created_at, projects.updated_at, projects.risks_decisions, projects.archived_by, projects.licences
 FROM service_desks JOIN projects ON projects.id = service_desks.project_id
 WHERE projects.archived_at IS NULL
 ORDER BY lower(service_desks.portal_name)
@@ -1127,6 +1239,7 @@ func (q *Queries) ListServiceDesks(ctx context.Context) ([]ListServiceDesksRow, 
 			&i.ServiceDesk.EmailAddress,
 			&i.ServiceDesk.EmailRequestTypeID,
 			&i.ServiceDesk.EmailSenders,
+			&i.ServiceDesk.RequesterTerm,
 			&i.Project.ID,
 			&i.Project.Key,
 			&i.Project.Name,
@@ -1351,6 +1464,18 @@ func (q *Queries) PortalRequests(ctx context.Context, arg PortalRequestsParams) 
 	return items, nil
 }
 
+const purgeConfidentialNotifications = `-- name: PurgeConfidentialNotifications :exec
+DELETE FROM notifications n USING service_requests sr
+WHERE sr.issue_id = n.issue_id AND sr.request_type_id = $1
+  AND NOT EXISTS (SELECT 1 FROM request_type_agents a WHERE a.request_type_id = sr.request_type_id AND a.user_id = n.user_id)
+`
+
+// Notifications about a confidential type's requests held by people who are not its agents.
+func (q *Queries) PurgeConfidentialNotifications(ctx context.Context, requestTypeID *uuid.UUID) error {
+	_, err := q.db.Exec(ctx, purgeConfidentialNotifications, requestTypeID)
+	return err
+}
+
 const removeParticipant = `-- name: RemoveParticipant :execrows
 DELETE FROM request_participants WHERE issue_id = $1 AND user_id = $2
 `
@@ -1366,6 +1491,20 @@ func (q *Queries) RemoveParticipant(ctx context.Context, arg RemoveParticipantPa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const removeRequestTypeAgents = `-- name: RemoveRequestTypeAgents :exec
+DELETE FROM request_type_agents WHERE request_type_id = $1 AND NOT (user_id = ANY($2::uuid[]))
+`
+
+type RemoveRequestTypeAgentsParams struct {
+	RequestTypeID uuid.UUID
+	Keep          []uuid.UUID
+}
+
+func (q *Queries) RemoveRequestTypeAgents(ctx context.Context, arg RemoveRequestTypeAgentsParams) error {
+	_, err := q.db.Exec(ctx, removeRequestTypeAgents, arg.RequestTypeID, arg.Keep)
+	return err
 }
 
 const removeServiceCustomer = `-- name: RemoveServiceCustomer :execrows
@@ -1409,6 +1548,81 @@ func (q *Queries) RequestPublicActivity(ctx context.Context, ids []uuid.UUID) ([
 	for rows.Next() {
 		var i RequestPublicActivityRow
 		if err := rows.Scan(&i.ID, &i.At); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const requestTypeAgentIDs = `-- name: RequestTypeAgentIDs :many
+SELECT user_id FROM request_type_agents WHERE request_type_id = $1
+`
+
+func (q *Queries) RequestTypeAgentIDs(ctx context.Context, requestTypeID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, requestTypeAgentIDs, requestTypeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const requestTypeAgents = `-- name: RequestTypeAgents :many
+SELECT users.id, users.kind, users.email, users.username, users.display_name, users.given_name, users.family_name, users.avatar_url, users.org_role, users.active, users.source, users.google_id, users.scim_connection_id, users.scim_external_id, users.deactivated_at, users.deleted_at, users.anonymized_at, users.last_login_at, users.created_at, users.updated_at FROM request_type_agents a JOIN users ON users.id = a.user_id
+WHERE a.request_type_id = $1
+ORDER BY lower(users.display_name)
+`
+
+type RequestTypeAgentsRow struct {
+	User User
+}
+
+func (q *Queries) RequestTypeAgents(ctx context.Context, requestTypeID uuid.UUID) ([]RequestTypeAgentsRow, error) {
+	rows, err := q.db.Query(ctx, requestTypeAgents, requestTypeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RequestTypeAgentsRow{}
+	for rows.Next() {
+		var i RequestTypeAgentsRow
+		if err := rows.Scan(
+			&i.User.ID,
+			&i.User.Kind,
+			&i.User.Email,
+			&i.User.Username,
+			&i.User.DisplayName,
+			&i.User.GivenName,
+			&i.User.FamilyName,
+			&i.User.AvatarUrl,
+			&i.User.OrgRole,
+			&i.User.Active,
+			&i.User.Source,
+			&i.User.GoogleID,
+			&i.User.ScimConnectionID,
+			&i.User.ScimExternalID,
+			&i.User.DeactivatedAt,
+			&i.User.DeletedAt,
+			&i.User.AnonymizedAt,
+			&i.User.LastLoginAt,
+			&i.User.CreatedAt,
+			&i.User.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1488,6 +1702,23 @@ func (q *Queries) SetApproverDecision(ctx context.Context, arg SetApproverDecisi
 	return result.RowsAffected(), nil
 }
 
+const setRequestTypeConfidential = `-- name: SetRequestTypeConfidential :exec
+
+UPDATE request_types SET confidential = $1, updated_at = now() WHERE id = $2
+`
+
+type SetRequestTypeConfidentialParams struct {
+	Confidential bool
+	ID           uuid.UUID
+}
+
+// ---------------------------------------------------------------------------
+// Confidential request types
+func (q *Queries) SetRequestTypeConfidential(ctx context.Context, arg SetRequestTypeConfidentialParams) error {
+	_, err := q.db.Exec(ctx, setRequestTypeConfidential, arg.Confidential, arg.ID)
+	return err
+}
+
 const statusChanges = `-- name: StatusChanges :many
 SELECT created_at, from_ref, to_ref FROM issue_history WHERE issue_id = $1 AND field = 'status' ORDER BY created_at, id
 `
@@ -1516,6 +1747,18 @@ func (q *Queries) StatusChanges(ctx context.Context, issueID uuid.UUID) ([]Statu
 		return nil, err
 	}
 	return items, nil
+}
+
+const unassignNonAgents = `-- name: UnassignNonAgents :exec
+UPDATE issues i SET assignee_id = NULL, updated_at = now() FROM service_requests sr
+WHERE sr.issue_id = i.id AND sr.request_type_id = $1 AND i.assignee_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM request_type_agents a WHERE a.request_type_id = sr.request_type_id AND a.user_id = i.assignee_id)
+`
+
+// A confidential type's requests are assigned to its agents only.
+func (q *Queries) UnassignNonAgents(ctx context.Context, requestTypeID *uuid.UUID) error {
+	_, err := q.db.Exec(ctx, unassignNonAgents, requestTypeID)
+	return err
 }
 
 const updateQueue = `-- name: UpdateQueue :one
@@ -1553,7 +1796,7 @@ const updateRequestType = `-- name: UpdateRequestType :one
 UPDATE request_types SET name = $1, description = $2, icon = $3, issue_type_id = $4,
     portal_group = $5, position = $6, form = $7, approval = $8, updated_at = now()
 WHERE id = $9
-RETURNING id, project_id, name, description, icon, issue_type_id, portal_group, position, form, approval, created_at, updated_at
+RETURNING id, project_id, name, description, icon, issue_type_id, portal_group, position, form, approval, created_at, updated_at, confidential
 `
 
 type UpdateRequestTypeParams struct {
@@ -1594,15 +1837,16 @@ func (q *Queries) UpdateRequestType(ctx context.Context, arg UpdateRequestTypePa
 		&i.Approval,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Confidential,
 	)
 	return i, err
 }
 
 const updateServiceDesk = `-- name: UpdateServiceDesk :one
 UPDATE service_desks SET portal_name = $1, portal_description = $2,
-    portal_access = $3, self_signup = $4, updated_at = now()
-WHERE project_id = $5
-RETURNING project_id, portal_name, portal_description, portal_access, self_signup, created_at, updated_at, email_address, email_request_type_id, email_senders
+    portal_access = $3, self_signup = $4, requester_term = $5, updated_at = now()
+WHERE project_id = $6
+RETURNING project_id, portal_name, portal_description, portal_access, self_signup, created_at, updated_at, email_address, email_request_type_id, email_senders, requester_term
 `
 
 type UpdateServiceDeskParams struct {
@@ -1610,6 +1854,7 @@ type UpdateServiceDeskParams struct {
 	PortalDescription string
 	PortalAccess      string
 	SelfSignup        bool
+	RequesterTerm     string
 	ProjectID         uuid.UUID
 }
 
@@ -1619,6 +1864,7 @@ func (q *Queries) UpdateServiceDesk(ctx context.Context, arg UpdateServiceDeskPa
 		arg.PortalDescription,
 		arg.PortalAccess,
 		arg.SelfSignup,
+		arg.RequesterTerm,
 		arg.ProjectID,
 	)
 	var i ServiceDesk
@@ -1633,6 +1879,7 @@ func (q *Queries) UpdateServiceDesk(ctx context.Context, arg UpdateServiceDeskPa
 		&i.EmailAddress,
 		&i.EmailRequestTypeID,
 		&i.EmailSenders,
+		&i.RequesterTerm,
 	)
 	return i, err
 }

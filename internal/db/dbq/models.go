@@ -713,18 +713,25 @@ type RequestParticipant struct {
 }
 
 type RequestType struct {
-	ID          uuid.UUID
-	ProjectID   uuid.UUID
-	Name        string
-	Description string
-	Icon        string
-	IssueTypeID uuid.UUID
-	PortalGroup string
-	Position    int32
-	Form        json.RawMessage
-	Approval    []byte
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID           uuid.UUID
+	ProjectID    uuid.UUID
+	Name         string
+	Description  string
+	Icon         string
+	IssueTypeID  uuid.UUID
+	PortalGroup  string
+	Position     int32
+	Form         json.RawMessage
+	Approval     []byte
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	Confidential bool
+}
+
+type RequestTypeAgent struct {
+	RequestTypeID uuid.UUID
+	UserID        uuid.UUID
+	AddedAt       time.Time
 }
 
 type Role struct {
@@ -808,6 +815,7 @@ type ServiceDesk struct {
 	EmailAddress       *string
 	EmailRequestTypeID *uuid.UUID
 	EmailSenders       string
+	RequesterTerm      string
 }
 
 type ServiceDeskReleaseProject struct {

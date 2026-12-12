@@ -162,12 +162,27 @@ func (s *Service) OnlyAgents(ctx context.Context, projectID uuid.UUID, ids []uui
 // Notify creates in-app notifications for people (never for the actor, `except`) and decides
 // from each person's email settings whether and when it is emailed (see package notify).
 func (s *Service) Notify(ctx context.Context, q *dbq.Queries, userIDs []uuid.UUID, except *uuid.UUID, issueID *uuid.UUID, kind, title, body string) error {
+	// A confidential request is only ever mentioned to its request type's agents.
+	var confidential *uuid.UUID
+	if issueID != nil {
+		var err error
+		if confidential, err = ConfidentialType(ctx, q, *issueID); err != nil {
+			return err
+		}
+	}
 	seen := map[uuid.UUID]bool{}
 	for _, u := range userIDs {
 		if seen[u] || (except != nil && u == *except) {
 			continue
 		}
 		seen[u] = true
+		if confidential != nil {
+			if ok, err := userIsAgent(ctx, q, &u, *confidential); err != nil {
+				return err
+			} else if !ok {
+				continue
+			}
+		}
 		var delivery *string
 		if r, err := q.EmailRecipient(ctx, u); err == nil {
 			if d := notify.DeliveryFor(r, kind, issueID != nil); d != "" {

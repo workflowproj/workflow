@@ -608,7 +608,7 @@ func (s *Service) addReply(ctx context.Context, r portalRequest, body, via strin
 	if err != nil {
 		return c, err
 	}
-	if st, err := s.Q.GetStatusesByIDs(ctx, []uuid.UUID{r.issue.StatusID}); err == nil && len(st) == 1 && strings.EqualFold(st[0].Name, statusWaitingForCustomer) {
+	if st, err := s.Q.GetStatusesByIDs(ctx, []uuid.UUID{r.issue.StatusID}); err == nil && len(st) == 1 && waitingForRequester(st[0].Name) {
 		if _, err := s.Tracker.TransitionToStatus(ctx, deskActor(r.user, via), r.issue.ID, statusWaitingForSupport, ""); err != nil {
 			s.Log.Warn("customer replied but the request did not go back to support", "issue", r.issue.ID, "error", err)
 		}

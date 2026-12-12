@@ -1,6 +1,6 @@
 id: service
 name: Service desk
-description: A customer portal with request types and forms, agent queues, SLAs and approvals.
+description: A help centre with request types and forms, agent queues, SLAs and approvals, for IT, HR or any team that takes requests.
 boardType: kanban
 workflows:
   - name: Service request

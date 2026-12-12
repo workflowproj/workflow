@@ -4829,6 +4829,20 @@ components:
           type: array
           items: { $ref: '#/components/schemas/TemplateIssueType' }
         workflows: { type: array, items: { type: string } }
+        starters:
+          type: array
+          items: { $ref: '#/components/schemas/TemplateStarter' }
+          description: 'The service template only: the starting content to choose from, the default first'
+    TemplateStarter:
+      type: object
+      required: [id, name, description, issueTypes]
+      properties:
+        id: { $ref: '#/components/schemas/DeskStarter' }
+        name: { type: string }
+        description: { type: string }
+        issueTypes:
+          type: array
+          items: { $ref: '#/components/schemas/TemplateIssueType' }
     TemplateIssueType:
       type: object
       required: [key, name, level]
@@ -4872,6 +4886,7 @@ components:
         openRoleKey: { type: string, default: member }
         risksDecisions: { type: boolean, description: Turn the Risks and decisions section on or off; defaults to the template's setting }
         licences: { type: boolean, default: false, description: Turn the Licences section (software licence register) on }
+        deskStarter: { $ref: '#/components/schemas/DeskStarter', description: 'Service desks only: the starting content (default it)' }
     ProjectPatch:
       type: object
       properties:
@@ -7308,11 +7323,20 @@ components:
       type: string
       enum: [customers, organisation]
       description: 'Who may raise requests: customers = people on the customer list; organisation = also every organisation member (not guests)'
+    RequesterTerm:
+      type: string
+      enum: [customer, employee, colleague, client, requester]
+      description: 'What the desk calls the people it supports, in the agent app and in emails (an HR desk has employees). Wording only: it changes no access.'
+    DeskStarter:
+      type: string
+      enum: [it, hr, general]
+      description: 'The starting content of a new service desk: issue types, request types, queues and wording for an IT, HR or general team'
     ServiceDesk:
       type: object
-      required: [projectKey, portalName, portalDescription, portalAccess, selfSignup, portalUrl, customerCount, openProject, releaseNotesProjects, email]
+      required: [projectKey, portalName, portalDescription, portalAccess, selfSignup, portalUrl, customerCount, openProject, releaseNotesProjects, email, requesterTerm]
       properties:
         projectKey: { type: string }
+        requesterTerm: { $ref: '#/components/schemas/RequesterTerm' }
         portalName: { type: string }
         portalDescription: { type: string }
         portalAccess: { $ref: '#/components/schemas/PortalAccess' }
@@ -7347,6 +7371,7 @@ components:
         portalDescription: { type: string, maxLength: 2000 }
         portalAccess: { $ref: '#/components/schemas/PortalAccess' }
         selfSignup: { type: boolean }
+        requesterTerm: { $ref: '#/components/schemas/RequesterTerm' }
         releaseNotesProjectKeys:
           type: array
           maxItems: 50
@@ -7414,7 +7439,7 @@ components:
         icon: { type: string }
     RequestType:
       type: object
-      required: [id, name, description, icon, issueType, group, position, fields, requestCount]
+      required: [id, name, description, icon, issueType, group, position, fields, requestCount, confidential, agents]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -7426,18 +7451,32 @@ components:
         fields: { type: array, items: { $ref: '#/components/schemas/RequestFormField' } }
         approval: { $ref: '#/components/schemas/RequestApprovalConfig' }
         requestCount: { type: integer }
+        confidential: { type: boolean, description: 'Requests of this type are read only by its agents (and, in the help centre, by the people they belong to)' }
+        agents: { type: array, items: { $ref: '#/components/schemas/User' }, description: The people who work a confidential type's requests }
     RequestTypeInput:
       type: object
       required: [name, issueTypeKey]
       properties:
         name: { type: string, minLength: 1, maxLength: 120 }
         description: { type: string, maxLength: 2000 }
-        icon: { type: string, description: 'help, bug, laptop, key, access, question, change or document' }
+        icon: { type: string, description: 'One of the icons the help centre draws: help, bug, laptop, key, access, question, change, document, person, people, calendar, money, heart, briefcase, home, shield, chat or star' }
         issueTypeKey: { type: string }
         group: { type: string, maxLength: 60 }
         position: { type: integer }
         fields: { type: array, maxItems: 30, items: { $ref: '#/components/schemas/RequestFormField' } }
         approval: { $ref: '#/components/schemas/RequestApprovalConfig' }
+        confidential:
+          type: boolean
+          description: |
+            Only the type's agents read its requests: to the desk's other agents, administrators
+            included, they do not exist (issue, search, boards, queues, notifications, live
+            updates), and no automation rule, webhook or chat channel sees them. A confidential
+            request has no parent, children, links, sprint or release. Omitted: unchanged.
+        agentIds:
+          type: array
+          maxItems: 50
+          items: { type: string, format: uuid }
+          description: 'The agents of a confidential type: people who work in the project. At least one. Omitted: unchanged. Changing them, or turning confidential off, needs one of the agents or an organisation admin.'
     ServiceCustomer:
       type: object
       required: [user, addedAt, account]
@@ -7578,7 +7617,7 @@ components:
         comment: { type: string, maxLength: 5000 }
     ServiceRequest:
       type: object
-      required: [issueKey, slas, approvals, participants, portalUrl, customerVisible]
+      required: [issueKey, slas, approvals, participants, portalUrl, customerVisible, confidential]
       properties:
         issueKey: { type: string }
         requestType: { $ref: '#/components/schemas/RequestTypeRef' }
@@ -7588,6 +7627,7 @@ components:
         participants: { type: array, items: { $ref: '#/components/schemas/User' } }
         portalUrl: { type: string }
         customerVisible: { type: boolean, description: The reporter and participants see it in the portal (it has a request type) }
+        confidential: { type: boolean, description: 'Its request type is confidential: only that type''s agents see this request' }
     ServiceRequestPatch:
       type: object
       required: [requestTypeId]

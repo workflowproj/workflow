@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import { getRouteApi } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Inbox, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Inbox, Lock, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
 import { api, ApiError, unwrap, type Schemas } from "@/api/client";
-import { fieldsQuery, issueTypesQuery } from "@/api/queries";
+import { fieldsQuery, issueTypesQuery, useMe } from "@/api/queries";
 import { Badge, Button, Checkbox, EmptyState, Field, IconButton, Input, Modal, PageHeader, PageSpinner, Select, Textarea, useConfirm, useToast } from "@/components/ui";
 import { ErrorBox } from "@/components/ErrorBox";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -13,6 +13,7 @@ import { Switch } from "@/features/settings/common";
 import { workflowQuery } from "@/features/settings/queries";
 import { requestTypesQuery, type RequestType, type RequestTypeInput } from "@/features/servicedesk/api";
 import { REQUEST_TYPE_ICONS, RequestTypeIcon } from "@/features/servicedesk/bits";
+import { useDeskTerms } from "@/features/servicedesk/terms";
 
 const route = getRouteApi("/app/projects/$projectKey/settings/request-types");
 
@@ -20,6 +21,7 @@ const route = getRouteApi("/app/projects/$projectKey/settings/request-types");
 export function RequestTypesSettings() {
   const { projectKey } = route.useParams();
   const types = useQuery(requestTypesQuery(projectKey));
+  const terms = useDeskTerms(projectKey);
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
@@ -66,6 +68,11 @@ export function RequestTypesSettings() {
                       <ShieldCheck aria-hidden className="size-3" /> Approval
                     </Badge>
                   )}
+                  {t.confidential && (
+                    <Badge tone="danger">
+                      <Lock aria-hidden className="size-3" /> Confidential
+                    </Badge>
+                  )}
                 </p>
                 {t.description && <p className="mt-0.5 line-clamp-2 text-[13px] text-muted">{t.description}</p>}
                 <p className="mt-1 text-xs text-faint">
@@ -84,8 +91,8 @@ export function RequestTypesSettings() {
                       await confirm({
                         title: `Delete ${t.name}?`,
                         body: t.requestCount
-                          ? `Its ${t.requestCount} request${t.requestCount === 1 ? "" : "s"} stay but lose their request type, so customers no longer see them.`
-                          : "Customers can no longer choose it.",
+                          ? `Its ${t.requestCount} request${t.requestCount === 1 ? "" : "s"} stay but lose their request type, so ${terms.many} no longer see them.`
+                          : `${terms.Many} can no longer choose it.`,
                         confirmLabel: "Delete",
                         danger: true,
                       })
@@ -162,6 +169,10 @@ function RequestTypeDialog({
   const qc = useQueryClient();
   const toast = useToast();
   const { data: issueTypes = [] } = useQuery(issueTypesQuery(projectKey));
+  const terms = useDeskTerms(projectKey);
+  const { data: me } = useMe();
+  const [confidential, setConfidential] = useState(type?.confidential ?? false);
+  const [agents, setAgents] = useState<Agent[]>(type?.agents ?? []);
   const { data: defs = [] } = useQuery(fieldsQuery);
   const { data: allGroups = [] } = useQuery({ queryKey: ["groups", ""], queryFn: () => unwrap(api.GET("/groups")) });
   const standard = issueTypes.filter((t) => t.level === 0 && t.kind === "work");
@@ -217,6 +228,12 @@ function RequestTypeDialog({
           showWhen: r.showWhen?.values.length ? r.showWhen : undefined,
         })),
       };
+      if (confidential) {
+        body.confidential = true;
+        body.agentIds = agents.map((a) => a.id);
+      } else if (type?.confidential) {
+        body.confidential = false;
+      }
       if (approval.on) {
         body.approval = {
           mode: approval.mode,
@@ -318,7 +335,7 @@ function RequestTypeDialog({
 
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-semibold">Form</legend>
-          <p className="-mt-1 text-[13px] text-muted">What the customer fills in, in this order. Without a summary field, the request type's name becomes the summary.</p>
+          <p className="-mt-1 text-[13px] text-muted">What the {terms.one} fills in, in this order. Without a summary field, the request type's name becomes the summary.</p>
           {errs.fields && <p className="text-xs text-danger">{errs.fields}</p>}
           <ol className="flex flex-col gap-2">
             {rows.map((r, i) => {
@@ -483,11 +500,68 @@ function RequestTypeDialog({
             </div>
           )}
         </fieldset>
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-1 text-sm font-semibold">Confidentiality</legend>
+          <Switch
+            checked={confidential}
+            onChange={(on) => {
+              setConfidential(on);
+              if (on && agents.length === 0 && me) setAgents([{ id: me.id, displayName: me.displayName, avatarUrl: me.avatarUrl }]);
+            }}
+            label="Only named agents see these requests"
+          />
+          {confidential && (
+            <div className="flex flex-col gap-3 rounded-md border border-line p-3">
+              <p className="text-[13px] text-muted">
+                Requests of this type are hidden from everyone else who works in this desk, administrators included: no search, board, queue, notification, webhook or
+                automation rule shows them. The {terms.one} who raised a request still follows it in the help centre. A confidential request can't be linked to other
+                issues or put in a sprint or release.
+              </p>
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[13px] font-medium">Agents who see them</span>
+                {agents.length > 0 && (
+                  <ul className="flex flex-wrap gap-1.5">
+                    {agents.map((p) => (
+                      <li key={p.id} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface py-0.5 pr-1 pl-0.5 text-[13px]">
+                        <UserAvatar user={p} size={20} />
+                        {p.displayName}
+                        <IconButton size="sm" className="size-5" label={`Remove ${p.displayName}`} onClick={() => setAgents((a) => a.filter((x) => x.id !== p.id))}>
+                          <X className="size-3" />
+                        </IconButton>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="max-w-xs">
+                  <UserPicker
+                    noneLabel="Add an agent…"
+                    allowNone={false}
+                    project={projectKey}
+                    customers={false}
+                    value={null}
+                    onChange={(u) => u && setAgents((a) => (a.some((x) => x.id === u.id) ? a : [...a, u]))}
+                  />
+                </div>
+                {errs.agentIds && <p className="text-xs text-danger">{errs.agentIds}</p>}
+                {me && agents.length > 0 && !agents.some((a) => a.id === me.id) && (
+                  <p className="text-xs text-muted">You are not one of them: once saved, you will no longer see these requests.</p>
+                )}
+              </div>
+            </div>
+          )}
+          {!confidential && type?.confidential && (
+            <p className="text-[13px] text-muted">
+              When you save, everyone who works in this desk will see this type's {type.requestCount} request{type.requestCount === 1 ? "" : "s"}.
+            </p>
+          )}
+        </fieldset>
         {save.error && !Object.keys(errs).length ? <ErrorBox error={save.error} /> : null}
       </form>
     </Modal>
   );
 }
+
+type Agent = { id: string; displayName: string; avatarUrl?: string };
 
 /** ShowWhen edits a form field's condition: always shown, or only when an earlier choice field has one of the picked answers. */
 function ShowWhen({

@@ -151,7 +151,14 @@ func (s *Service) compileWhere(ctx context.Context, q *dbq.Queries, actor *authz
 	if err != nil {
 		return "", "", nil, jqlError(err)
 	}
-	return "i.project_id = ANY($1::uuid[]) AND " + compiled.Where, compiled.OrderBy, append(args, compiled.Args...), nil
+	where = "i.project_id = ANY($1::uuid[]) AND " + compiled.Where
+	// Confidential requests the caller is not an agent of are in no result.
+	if hidden, err := confidentialWhere(ctx, q, actor); err != nil {
+		return "", "", nil, err
+	} else if hidden != "" {
+		where += " AND " + hidden
+	}
+	return where, compiled.OrderBy, append(args, compiled.Args...), nil
 }
 
 func (s *Service) runSearch(ctx context.Context, actor *authz.Actor, projectIDs []uuid.UUID, sq SearchQuery) ([]dbq.Issue, int, error) {

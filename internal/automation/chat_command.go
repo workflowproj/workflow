@@ -17,8 +17,10 @@ import (
 	"github.com/workflowproj/workflow/internal/chat"
 	"github.com/workflowproj/workflow/internal/db/dbq"
 	"github.com/workflowproj/workflow/internal/jobs"
+	"github.com/workflowproj/workflow/internal/search"
 	"github.com/workflowproj/workflow/internal/secure"
 	"github.com/workflowproj/workflow/internal/slackapi"
+	"github.com/workflowproj/workflow/internal/tracker"
 )
 
 // HandleChatCommand answers the /wfm slash command from Slack (POST /hooks/chat/slack) and
@@ -113,7 +115,7 @@ func (s *Service) chatCommand(r *http.Request, text, command string) chat.Messag
 		}
 		return s.commandSearch(r, projects, strings.TrimSpace(q))
 	}
-	issue, err := s.Tracker.ResolveIssue(ctx, s.Q, strings.ToUpper(strings.Fields(text)[0]))
+	issue, err := s.Tracker.ResolveOpenIssue(ctx, s.Q, strings.ToUpper(strings.Fields(text)[0]))
 	p, visible := projects[issueProjectID(issue, err)]
 	if err != nil || !visible {
 		return chat.Message{Text: fmt.Sprintf("No issue %s that chat can show. %s", strings.Fields(text)[0], help.Text)}
@@ -141,7 +143,10 @@ func (s *Service) commandSearch(r *http.Request, projects map[uuid.UUID]dbq.Proj
 	for id := range projects {
 		ids = append(ids, id)
 	}
-	issues, total, err := s.Tracker.SearchIn(r.Context(), authz.SystemActor(), ids, jql, 5)
+	// The whole channel reads the answer: confidential requests are never in it.
+	issues, total, err := s.Tracker.SearchWith(r.Context(), authz.SystemActor(), ids, tracker.SearchQuery{
+		JQL: jql, Extra: []string{tracker.NotConfidentialSQL}, DefaultOrder: []search.Order{{Field: "updated", Desc: true}}, Limit: 5,
+	})
 	if err != nil {
 		return chat.Message{Text: "That query did not work: " + err.Error()}
 	}

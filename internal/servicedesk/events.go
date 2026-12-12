@@ -123,7 +123,7 @@ func (s *Service) HandleEvent(ctx context.Context, ev jobs.ServiceDeskEvent) err
 				u.Excerpt = c.Body
 			}
 			switch {
-			case strings.EqualFold(to, statusWaitingForCustomer):
+			case waitingForRequester(to):
 				u.Headline = key + " needs your reply"
 				u.Intro = []string{"We need more information from you to go on. " + reply}
 				u.Button = "Reply"

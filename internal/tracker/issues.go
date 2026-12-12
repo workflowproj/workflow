@@ -167,6 +167,12 @@ func (s *Service) resolveParent(ctx context.Context, q *dbq.Queries, actor *auth
 	if err != nil {
 		return nil, notFound
 	}
+	// A confidential request is nobody's parent; to those who can't read it, it isn't there.
+	if ok, err := MayRead(ctx, q, actor, parent.ID); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, notFound
+	}
 	if parent.ProjectID != p.ID && !revalidating {
 		if err := s.crossProjectParent(ctx, q, actor, p, child, parent); err != nil {
 			return nil, err
@@ -531,6 +537,11 @@ func (s *Service) UpdateIssue(ctx context.Context, actor *authz.Actor, ref strin
 				if err != nil {
 					return err
 				}
+				if ok, err := UserMayRead(ctx, q, u.ID, i.ID); err != nil {
+					return err
+				} else if !ok {
+					return apperr.Invalid("assigneeId", "%s is not an agent of this confidential request type", u.DisplayName)
+				}
 				toName = &u.DisplayName
 				if err := q.AddWatcher(ctx, dbq.AddWatcherParams{IssueID: i.ID, UserID: u.ID}); err != nil {
 					return err
@@ -785,6 +796,10 @@ func (s *Service) DeleteIssue(ctx context.Context, actor *authz.Actor, ref strin
 		return err
 	}
 	return s.tx(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
+		confidential, err := ConfidentialType(ctx, q, i.ID)
+		if err != nil {
+			return err
+		}
 		// An initiative's epics in team projects stay, without it.
 		elsewhere, err := q.CrossProjectChildren(ctx, []uuid.UUID{i.ID})
 		if err != nil {
@@ -799,8 +814,14 @@ func (s *Service) DeleteIssue(ctx context.Context, actor *authz.Actor, ref strin
 		if err := q.DeleteIssue(ctx, i.ID); err != nil {
 			return err
 		}
-		Audit(ctx, q, actor, "issue.delete", "issue", issueKey(p, i), &p.ID, map[string]any{"summary": i.Summary})
 		ev := i // the row is gone; the job only needs the key and summary from data
+		if confidential != nil {
+			// Neither the audit log nor the event's payload keeps a confidential request's summary.
+			Audit(ctx, q, actor, "issue.delete", "issue", issueKey(p, i), &p.ID, map[string]any{"confidential": true})
+			ev.Summary = ""
+			return s.emit(ctx, tx, actor, p, &ev, "issue.deleted", map[string]any{confidentialKey: confidential})
+		}
+		Audit(ctx, q, actor, "issue.delete", "issue", issueKey(p, i), &p.ID, map[string]any{"summary": i.Summary})
 		return s.emit(ctx, tx, actor, p, &ev, "issue.deleted", nil)
 	})
 }
