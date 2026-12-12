@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.0](https://github.com/workflowproj/workflow/compare/v0.6.0...v0.7.0) (2026-12-12)
+
+
+### Features
+
+* Slack app with bot channels, issue creation, link previews and direct messages ([#81](https://github.com/workflowproj/workflow/issues/81)) ([9033e32](https://github.com/workflowproj/workflow/commit/9033e327ed72bb6e87dffa1dbd907ab8f3060c0d))
+* software licence register with seats, costs and renewals ([#82](https://github.com/workflowproj/workflow/issues/82)) ([87b465c](https://github.com/workflowproj/workflow/commit/87b465c4095350deb19905317a58c992c2d88d32))
+
+
+### Bug Fixes
+
+* **deps:** bump the go-minor-and-patch group with 6 updates ([#75](https://github.com/workflowproj/workflow/issues/75)) ([596cfaf](https://github.com/workflowproj/workflow/commit/596cfafa0ae2ffdd11de4cee26bba7ff116e0bf1))
+* **deps:** bump the npm-minor-and-patch group in /web with 2 updates ([#76](https://github.com/workflowproj/workflow/issues/76)) ([eaac45b](https://github.com/workflowproj/workflow/commit/eaac45b182fc0cf1da35b27641113927a96b6037))
+
 ## [0.6.0](https://github.com/workflowproj/workflow/compare/v0.5.0...v0.6.0) (2026-12-06)
 
 
