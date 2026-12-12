@@ -13,6 +13,7 @@ import { Switch } from "@/features/settings/common";
 import { workflowQuery } from "@/features/settings/queries";
 import { requestTypesQuery, type RequestType, type RequestTypeInput } from "@/features/servicedesk/api";
 import { REQUEST_TYPE_ICONS, RequestTypeIcon } from "@/features/servicedesk/bits";
+import { useDeskTerms } from "@/features/servicedesk/terms";
 
 const route = getRouteApi("/app/projects/$projectKey/settings/request-types");
 
@@ -20,6 +21,7 @@ const route = getRouteApi("/app/projects/$projectKey/settings/request-types");
 export function RequestTypesSettings() {
   const { projectKey } = route.useParams();
   const types = useQuery(requestTypesQuery(projectKey));
+  const terms = useDeskTerms(projectKey);
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
@@ -84,8 +86,8 @@ export function RequestTypesSettings() {
                       await confirm({
                         title: `Delete ${t.name}?`,
                         body: t.requestCount
-                          ? `Its ${t.requestCount} request${t.requestCount === 1 ? "" : "s"} stay but lose their request type, so customers no longer see them.`
-                          : "Customers can no longer choose it.",
+                          ? `Its ${t.requestCount} request${t.requestCount === 1 ? "" : "s"} stay but lose their request type, so ${terms.many} no longer see them.`
+                          : `${terms.Many} can no longer choose it.`,
                         confirmLabel: "Delete",
                         danger: true,
                       })
@@ -162,6 +164,7 @@ function RequestTypeDialog({
   const qc = useQueryClient();
   const toast = useToast();
   const { data: issueTypes = [] } = useQuery(issueTypesQuery(projectKey));
+  const terms = useDeskTerms(projectKey);
   const { data: defs = [] } = useQuery(fieldsQuery);
   const { data: allGroups = [] } = useQuery({ queryKey: ["groups", ""], queryFn: () => unwrap(api.GET("/groups")) });
   const standard = issueTypes.filter((t) => t.level === 0 && t.kind === "work");
@@ -318,7 +321,7 @@ function RequestTypeDialog({
 
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-semibold">Form</legend>
-          <p className="-mt-1 text-[13px] text-muted">What the customer fills in, in this order. Without a summary field, the request type's name becomes the summary.</p>
+          <p className="-mt-1 text-[13px] text-muted">What the {terms.one} fills in, in this order. Without a summary field, the request type's name becomes the summary.</p>
           {errs.fields && <p className="text-xs text-danger">{errs.fields}</p>}
           <ol className="flex flex-col gap-2">
             {rows.map((r, i) => {

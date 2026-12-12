@@ -10,6 +10,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { customerAdded } from "@/features/admin/invitations";
 import { Callout, useDebounced, When } from "@/features/settings/common";
 import { customersQuery, serviceDeskQuery, type ServiceCustomer } from "@/features/servicedesk/api";
+import { deskTerms, type DeskTerms } from "@/features/servicedesk/terms";
 
 const route = getRouteApi("/app/projects/$projectKey/customers");
 
@@ -40,15 +41,16 @@ export function CustomersPage() {
     onError: toast.error,
   });
   const customers = list.data ?? [];
+  const t = deskTerms(desk.data?.requesterTerm);
   return (
     <div className="flex max-w-5xl flex-col gap-5 p-4 md:p-6">
       <PageHeader
-        title="Customers"
+        title={t.Many}
         subtitle="People who can raise requests in the help centre and follow their own requests there."
         actions={
           canManage && (
             <Button variant="primary" icon={<UserPlus className="size-4" />} onClick={() => setAdding(true)}>
-              Add customer
+              Add {t.one}
             </Button>
           )
         }
@@ -56,7 +58,7 @@ export function CustomersPage() {
       {desk.data && (
         <Callout title="Who can raise requests">
           <ul className="mt-1 list-disc space-y-0.5 pl-4">
-            <li>Customers see only the help centre: the requests they raised or that were shared with them, and replies to the customer. Never internal notes.</li>
+            <li>{t.Many} see only the help centre: the requests they raised or that were shared with them, and replies to the {t.one}. Never internal notes.</li>
             <li>
               {desk.data.portalAccess === "organisation"
                 ? "Every organisation member (not guests) can raise requests too, without being listed here."
@@ -68,7 +70,7 @@ export function CustomersPage() {
       )}
       <div className="relative max-w-sm">
         <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-faint" />
-        <Input type="search" aria-label="Search customers" placeholder="Search by name or email" value={q} onChange={(e) => setQ(e.target.value)} className="pl-8" />
+        <Input type="search" aria-label={`Search ${t.many}`} placeholder="Search by name or email" value={q} onChange={(e) => setQ(e.target.value)} className="pl-8" />
       </div>
       {list.error && <ErrorBox error={list.error} />}
       {list.isLoading ? (
@@ -77,9 +79,9 @@ export function CustomersPage() {
         <div className="rounded-lg border border-line bg-surface">
           <EmptyState
             icon={<UsersRound className="size-8" />}
-            title={dq ? "No customer matches" : "No customers yet"}
+            title={dq ? `No ${t.one} matches` : `No ${t.many} yet`}
             body={dq ? "Try another name or email address." : "Add the people you support by email; new ones get an invitation to choose a password."}
-            action={canManage && !dq && <Button onClick={() => setAdding(true)}>Add customer</Button>}
+            action={canManage && !dq && <Button onClick={() => setAdding(true)}>Add {t.one}</Button>}
           />
         </div>
       ) : (
@@ -147,12 +149,12 @@ export function CustomersPage() {
           </table>
         </div>
       )}
-      <AddCustomerDialog projectKey={projectKey} open={adding} onClose={() => setAdding(false)} />
+      <AddCustomerDialog projectKey={projectKey} open={adding} onClose={() => setAdding(false)} terms={t} />
     </div>
   );
 }
 
-function AddCustomerDialog({ projectKey, open, onClose }: { projectKey: string; open: boolean; onClose: () => void }) {
+function AddCustomerDialog({ projectKey, open, onClose, terms: t }: { projectKey: string; open: boolean; onClose: () => void; terms: DeskTerms }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [email, setEmail] = useState("");
@@ -180,12 +182,12 @@ function AddCustomerDialog({ projectKey, open, onClose }: { projectKey: string; 
     <Modal
       open={open}
       onClose={close}
-      title="Add customer"
+      title={`Add ${t.one}`}
       footer={
         <>
           <Button onClick={close}>Cancel</Button>
           <Button variant="primary" type="submit" form="add-customer" loading={add.isPending} disabled={!email.trim()}>
-            Add customer
+            Add {t.one}
           </Button>
         </>
       }

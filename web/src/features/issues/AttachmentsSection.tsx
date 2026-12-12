@@ -8,6 +8,7 @@ import { IconButton, Modal, Spinner, useConfirm, useToast } from "@/components/u
 import { UserAvatar } from "@/components/UserAvatar";
 import { formatBytes, formatDateTime, relativeTime } from "@/lib/format";
 import { Section, useIssue, useIssueAction } from "./issue-context";
+import { useDeskTerms } from "@/features/servicedesk/terms";
 
 type Attachment = Schemas["Attachment"];
 
@@ -138,6 +139,7 @@ function AttachmentCard({ attachment: a, onPreview }: { attachment: Attachment; 
   const { issue } = useIssue();
   const { data: me } = useMe();
   const { data: project } = useProject(issue.projectKey);
+  const terms = useDeskTerms(issue.projectKey, project?.template === "service");
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
@@ -179,7 +181,7 @@ function AttachmentCard({ attachment: a, onPreview }: { attachment: Attachment; 
           </a>
           <p className="truncate text-xs text-muted" title={`${a.uploader?.displayName ?? "Unknown"} · ${formatDateTime(a.createdAt)}`}>
             {formatBytes(a.size)} · {relativeTime(a.createdAt)}
-            {a.visibility && <span className={a.visibility === "public" ? "text-success" : undefined}> · {a.visibility === "public" ? "from the customer" : "agents only"}</span>}
+            {a.visibility && <span className={a.visibility === "public" ? "text-success" : undefined}> · {a.visibility === "public" ? `from the ${terms.one}` : "agents only"}</span>}
           </p>
         </div>
         {a.uploader && <UserAvatar user={a.uploader} size={18} className="mt-0.5" />}

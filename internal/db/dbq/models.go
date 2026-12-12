@@ -808,6 +808,7 @@ type ServiceDesk struct {
 	EmailAddress       *string
 	EmailRequestTypeID *uuid.UUID
 	EmailSenders       string
+	RequesterTerm      string
 }
 
 type ServiceDeskReleaseProject struct {

@@ -11,14 +11,14 @@ This is a first cut. What it covers, and what it does not yet, is listed under
 
 ## Setting up a help desk
 
-1. **Projects → New project**, template **Service desk**. Service projects are private unless
-   you choose otherwise: everyone who can browse the project works there as an agent and reads
-   internal notes, so only add your team (Project settings → Members). An open service project
-   shows a warning in its help centre settings.
-2. The project comes ready to use: a *Service request* workflow, three issue types (Service
-   request, Incident, Change), four starter request types, six queues and SLAs on business
-   hours (Monday to Friday, 09:00–17:00 UTC). Adjust them in **Project settings**: *Help
-   centre*, *Request types*, *Queues* and *SLAs*.
+1. **Projects → New project**, template **Service desk**, and under *Start with* the kind of
+   team (see [Starters](#starters)). Service projects are private unless you choose otherwise:
+   everyone who can browse the project works there as an agent and reads internal notes, so
+   only add your team (Project settings → Members). An open service project shows a warning in
+   its help centre settings.
+2. The project comes ready to use: a *Service request* workflow, the starter's issue types and
+   request types, six queues and SLAs on business hours (Monday to Friday, 09:00–17:00 UTC).
+   Adjust them in **Project settings**: *Help centre*, *Request types*, *Queues* and *SLAs*.
 3. **Customers** (a tab of the project): add the people you support by email. Someone without
    an account gets a customer account and an invitation email to choose a password (this needs
    local accounts, see [identity.md](identity.md#local-accounts)); people who already have an
@@ -28,6 +28,33 @@ This is a first cut. What it covers, and what it does not yet, is listed under
    (project `member` and `admin` roles) add and remove customers.
 4. Share the help centre's address, `WFM_PUBLIC_URL/portal/KEY`, shown in Project settings →
    Help centre.
+
+### Starters
+
+A service desk is not only for IT. The starter decides what a new desk begins with; all of it
+can be changed afterwards, and the desk works the same whichever you pick.
+
+| Starter | Issue types | Request types | Calls the people it supports |
+|---|---|---|---|
+| **IT help desk** (the default) | Service request, Incident, Change | Get IT help, Report a problem, Request new hardware, Request a change | customers |
+| **HR service desk** | HR request, Case | Ask HR a question, Leave or absence, Change my details, Request a letter, New starter or leaver, Raise a concern | employees |
+| **General service desk** | Request, Problem | Ask a question, Make a request, Report a problem | requesters |
+
+The HR and general starters name the waiting status *Waiting for requester* instead of
+*Waiting for customer*; the desk treats the two alike. Through the API the starter is
+`deskStarter` (`it`, `hr` or `general`) on `POST /projects`, and `GET /project-templates`
+lists them under the service template.
+
+In an HR desk every agent of the project reads every request, *Raise a concern* included. Keep
+the project private and its members to the HR team.
+
+### Wording
+
+Project settings → Help centre → *The people you support are called*: customers, employees,
+colleagues, clients or requesters. The team's screens in that project follow it (the
+*Employees* tab, *Reply to employee*, the settings' descriptions). It is wording only: the
+people are still accounts with the organisation role `customer` where they have no other
+access, and the API (`requesterTerm` on the service desk) and its paths keep their names.
 
 ### Who can raise requests
 
@@ -73,9 +100,10 @@ A customer is a person with the organisation role `customer`:
 
 ## Request types and forms
 
-A request type is something people can ask for (*Get IT help*, *Request new hardware*). Each
-has a name, description, icon, a group heading in the help centre, an order, the issue type it
-creates, an ordered form, and optionally an approval.
+A request type is something people can ask for (*Get IT help*, *Request new hardware*, *Leave
+or absence*). Each has a name, description, icon (IT, people, calendar, money and other
+general ones), a group heading in the help centre, an order, the issue type it creates, an
+ordered form, and optionally an approval.
 
 The **form** maps each question to an issue field: summary, description, priority, due date, or
 a custom field of type text, URL, number, date, checkbox, select or multiselect that applies to
@@ -394,8 +422,10 @@ Not included yet:
   agent's attachment with the customer (paste a link in a reply, or ask them to attach it).
 - Automation comments are always internal; there is no rule action that replies to the customer.
 - The service desk relies on the workflow's status names *Pending approval* and *Waiting for
-  customer* (approvals and the customer-reply rule); renaming those statuses turns those
-  features off for the desk.
+  customer* or *Waiting for requester* (approvals and the customer-reply rule); renaming those
+  statuses turns those features off for the desk.
+- Requests can't be restricted to some of a desk's agents: everyone who works in the project
+  reads all of its requests.
 - Recomputing an SLA applies the current goal and calendar to the whole history of a request;
   clocks do not remember the goal that applied at the time.
 - `sla.breached` is raised by a check that runs every minute. A clock that goes over its goal and

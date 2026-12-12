@@ -48,7 +48,10 @@ type ApprovalConfig struct {
 }
 
 // Icons offered for request types (the portal draws them).
-var Icons = []string{"help", "bug", "laptop", "key", "access", "question", "change", "document"}
+var Icons = []string{
+	"help", "bug", "laptop", "key", "access", "question", "change", "document",
+	"person", "people", "calendar", "money", "heart", "briefcase", "home", "shield", "chat", "star",
+}
 
 // systemFields are the issue fields a form may ask for besides custom fields.
 var systemFields = map[string]api.FormFieldType{

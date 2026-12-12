@@ -10,6 +10,7 @@ import { StatusBadge } from "@/components/issue-bits";
 import { afterTransition } from "./issue-api";
 import { isEmptyValue, ScreenFieldControl, type ScreenField } from "./field-values";
 import { TransitionProblem } from "./TransitionProblem";
+import { useDeskTerms } from "@/features/servicedesk/terms";
 
 type Values = Record<string, unknown>;
 
@@ -44,6 +45,7 @@ export function TransitionScreenDialog({
   const [comment, setComment] = useState("");
   // Service requests: a transition's comment is an internal note unless shared with the customer.
   const service = useProject(projectKey).data?.template === "service";
+  const terms = useDeskTerms(projectKey, service);
   const [share, setShare] = useState(false);
   const [missing, setMissing] = useState<Record<string, string>>({});
 
@@ -161,7 +163,7 @@ export function TransitionScreenDialog({
               />
             )}
           </ScreenRow>
-          {service && <Checkbox label="Send this comment to the customer (otherwise it is an internal note)" checked={share} onChange={(e) => setShare(e.target.checked)} />}
+          {service && <Checkbox label={`Send this comment to the ${terms.one} (otherwise it is an internal note)`} checked={share} onChange={(e) => setShare(e.target.checked)} />}
         </form>
       )}
     </Modal>

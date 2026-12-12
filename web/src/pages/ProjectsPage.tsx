@@ -13,6 +13,8 @@ import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { projectHome } from "@/lib/project";
 
+type DeskStarter = Schemas["DeskStarter"];
+
 const route = getRouteApi("/app/projects");
 
 export function ProjectsPage() {
@@ -195,13 +197,16 @@ function CreateProjectDialog({ open, onClose }: { open: boolean; onClose: () => 
   const [key, setKey] = useState("");
   const [keyTouched, setKeyTouched] = useState(false);
   const [template, setTemplate] = useState("scrum");
+  // A service desk starts with content for a kind of team (IT unless chosen otherwise).
+  const [starter, setStarter] = useState<DeskStarter>("it");
+  const starters = templates.find((t) => t.id === template)?.starters ?? [];
   const [access, setAccess] = useState<"open" | "private">("open");
   const [description, setDescription] = useState("");
   // Risks and decisions follow the template unless changed here.
   const [risks, setRisks] = useState<boolean | null>(null);
   const risksDecisions = risks ?? templates.find((t) => t.id === template)?.risksDecisions ?? false;
   const create = useMutation({
-    mutationFn: () => unwrap(api.POST("/projects", { body: { name, key, template, access, description, risksDecisions } })),
+    mutationFn: () => unwrap(api.POST("/projects", { body: { name, key, template, access, description, risksDecisions, deskStarter: starters.length > 0 ? starter : undefined } })),
     onSuccess: (p) => {
       qc.invalidateQueries({ queryKey: ["projects"] });
       onClose();
@@ -285,6 +290,27 @@ function CreateProjectDialog({ open, onClose }: { open: boolean; onClose: () => 
             ))}
           </div>
         </fieldset>
+        {starters.length > 0 && (
+          <fieldset>
+            <legend className="mb-1.5 text-[13px] font-medium">Start with</legend>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {starters.map((s) => (
+                <button
+                  type="button"
+                  key={s.id}
+                  onClick={() => setStarter(s.id)}
+                  aria-pressed={starter === s.id}
+                  className={cn("rounded-md border p-3 text-left transition-colors", starter === s.id ? "border-accent bg-accent-soft" : "border-line hover:border-line-strong")}
+                >
+                  <p className="text-sm font-medium">{s.name}</p>
+                  <p className="mt-1 text-xs text-muted">{s.description}</p>
+                  <p className="mt-2 text-[11px] text-faint">{s.issueTypes.map((it) => it.name).join(" · ")}</p>
+                </button>
+              ))}
+            </div>
+            <p className="mt-1.5 text-xs text-muted">Request types, queues and wording to begin with. Everything can be changed in the project's settings.</p>
+          </fieldset>
+        )}
         <Field label="Access" hint={access === "open" ? "Everyone in the organisation can browse and work on issues." : "Only members you add can see this project."}>
           {(id) => (
             <Select id={id} value={access} onChange={(e) => setAccess(e.target.value as "open" | "private")} className="max-w-56">

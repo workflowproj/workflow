@@ -291,21 +291,28 @@ func (q *Queries) CreateSLAGoal(ctx context.Context, arg CreateSLAGoalParams) (S
 
 const createServiceDesk = `-- name: CreateServiceDesk :one
 
-INSERT INTO service_desks (project_id, portal_name, portal_description) VALUES ($1, $2, $3)
+INSERT INTO service_desks (project_id, portal_name, portal_description, requester_term)
+VALUES ($1, $2, $3, $4)
 ON CONFLICT (project_id) DO UPDATE SET updated_at = now()
-RETURNING project_id, portal_name, portal_description, portal_access, self_signup, created_at, updated_at, email_address, email_request_type_id, email_senders
+RETURNING project_id, portal_name, portal_description, portal_access, self_signup, created_at, updated_at, email_address, email_request_type_id, email_senders, requester_term
 `
 
 type CreateServiceDeskParams struct {
 	ProjectID         uuid.UUID
 	PortalName        string
 	PortalDescription string
+	RequesterTerm     string
 }
 
 // ---------------------------------------------------------------------------
 // Service desks and their customers
 func (q *Queries) CreateServiceDesk(ctx context.Context, arg CreateServiceDeskParams) (ServiceDesk, error) {
-	row := q.db.QueryRow(ctx, createServiceDesk, arg.ProjectID, arg.PortalName, arg.PortalDescription)
+	row := q.db.QueryRow(ctx, createServiceDesk,
+		arg.ProjectID,
+		arg.PortalName,
+		arg.PortalDescription,
+		arg.RequesterTerm,
+	)
 	var i ServiceDesk
 	err := row.Scan(
 		&i.ProjectID,
@@ -318,6 +325,7 @@ func (q *Queries) CreateServiceDesk(ctx context.Context, arg CreateServiceDeskPa
 		&i.EmailAddress,
 		&i.EmailRequestTypeID,
 		&i.EmailSenders,
+		&i.RequesterTerm,
 	)
 	return i, err
 }
@@ -533,7 +541,7 @@ func (q *Queries) GetSLACalendar(ctx context.Context, id uuid.UUID) (SlaCalendar
 }
 
 const getServiceDesk = `-- name: GetServiceDesk :one
-SELECT project_id, portal_name, portal_description, portal_access, self_signup, created_at, updated_at, email_address, email_request_type_id, email_senders FROM service_desks WHERE project_id = $1
+SELECT project_id, portal_name, portal_description, portal_access, self_signup, created_at, updated_at, email_address, email_request_type_id, email_senders, requester_term FROM service_desks WHERE project_id = $1
 `
 
 func (q *Queries) GetServiceDesk(ctx context.Context, projectID uuid.UUID) (ServiceDesk, error) {
@@ -550,6 +558,7 @@ func (q *Queries) GetServiceDesk(ctx context.Context, projectID uuid.UUID) (Serv
 		&i.EmailAddress,
 		&i.EmailRequestTypeID,
 		&i.EmailSenders,
+		&i.RequesterTerm,
 	)
 	return i, err
 }
@@ -1096,7 +1105,7 @@ func (q *Queries) ListServiceCustomers(ctx context.Context, arg ListServiceCusto
 }
 
 const listServiceDesks = `-- name: ListServiceDesks :many
-SELECT service_desks.project_id, service_desks.portal_name, service_desks.portal_description, service_desks.portal_access, service_desks.self_signup, service_desks.created_at, service_desks.updated_at, service_desks.email_address, service_desks.email_request_type_id, service_desks.email_senders, projects.id, projects.key, projects.name, projects.description, projects.lead_id, projects.template, projects.open_role_id, projects.issue_counter, projects.archived_at, projects.created_at, projects.updated_at, projects.risks_decisions, projects.archived_by, projects.licences
+SELECT service_desks.project_id, service_desks.portal_name, service_desks.portal_description, service_desks.portal_access, service_desks.self_signup, service_desks.created_at, service_desks.updated_at, service_desks.email_address, service_desks.email_request_type_id, service_desks.email_senders, service_desks.requester_term, projects.id, projects.key, projects.name, projects.description, projects.lead_id, projects.template, projects.open_role_id, projects.issue_counter, projects.archived_at, projects.created_at, projects.updated_at, projects.risks_decisions, projects.archived_by, projects.licences
 FROM service_desks JOIN projects ON projects.id = service_desks.project_id
 WHERE projects.archived_at IS NULL
 ORDER BY lower(service_desks.portal_name)
@@ -1127,6 +1136,7 @@ func (q *Queries) ListServiceDesks(ctx context.Context) ([]ListServiceDesksRow, 
 			&i.ServiceDesk.EmailAddress,
 			&i.ServiceDesk.EmailRequestTypeID,
 			&i.ServiceDesk.EmailSenders,
+			&i.ServiceDesk.RequesterTerm,
 			&i.Project.ID,
 			&i.Project.Key,
 			&i.Project.Name,
@@ -1600,9 +1610,9 @@ func (q *Queries) UpdateRequestType(ctx context.Context, arg UpdateRequestTypePa
 
 const updateServiceDesk = `-- name: UpdateServiceDesk :one
 UPDATE service_desks SET portal_name = $1, portal_description = $2,
-    portal_access = $3, self_signup = $4, updated_at = now()
-WHERE project_id = $5
-RETURNING project_id, portal_name, portal_description, portal_access, self_signup, created_at, updated_at, email_address, email_request_type_id, email_senders
+    portal_access = $3, self_signup = $4, requester_term = $5, updated_at = now()
+WHERE project_id = $6
+RETURNING project_id, portal_name, portal_description, portal_access, self_signup, created_at, updated_at, email_address, email_request_type_id, email_senders, requester_term
 `
 
 type UpdateServiceDeskParams struct {
@@ -1610,6 +1620,7 @@ type UpdateServiceDeskParams struct {
 	PortalDescription string
 	PortalAccess      string
 	SelfSignup        bool
+	RequesterTerm     string
 	ProjectID         uuid.UUID
 }
 
@@ -1619,6 +1630,7 @@ func (q *Queries) UpdateServiceDesk(ctx context.Context, arg UpdateServiceDeskPa
 		arg.PortalDescription,
 		arg.PortalAccess,
 		arg.SelfSignup,
+		arg.RequesterTerm,
 		arg.ProjectID,
 	)
 	var i ServiceDesk
@@ -1633,6 +1645,7 @@ func (q *Queries) UpdateServiceDesk(ctx context.Context, arg UpdateServiceDeskPa
 		&i.EmailAddress,
 		&i.EmailRequestTypeID,
 		&i.EmailSenders,
+		&i.RequesterTerm,
 	)
 	return i, err
 }

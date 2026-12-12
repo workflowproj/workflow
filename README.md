@@ -65,7 +65,7 @@ feature gates and no licence keys.
 - **Reports and dashboards**: lead and cycle time, burndown and burnup, velocity, cumulative flow
   and breakdowns, on personal and shared dashboards.
 - **Time tracking**: estimates, work logs, a burndown in hours and a timesheet.
-- **Service desk**: service projects with a help centre for customers, request forms, queues, SLAs
+- **Service desk**: service projects for IT, HR or any team, with a help centre, request forms, queues, SLAs
   on business-hours calendars, approvals, and email: emails to a desk's address raise requests,
   and customers' answers to the desk's emails are added as replies.
 - **Automation**: rules on issue events, Git activity or a schedule, and signed outbound webhooks.

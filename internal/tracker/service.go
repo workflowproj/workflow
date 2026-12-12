@@ -44,7 +44,7 @@ type Service struct {
 
 	// AfterCreateProject runs in the transaction that creates a project (the service desk sets
 	// up service projects).
-	AfterCreateProject func(ctx context.Context, tx pgx.Tx, q *dbq.Queries, actor *authz.Actor, p dbq.Project) error
+	AfterCreateProject func(ctx context.Context, tx pgx.Tx, q *dbq.Queries, actor *authz.Actor, p dbq.Project, in ProjectInput) error
 	// OnEvent runs in the transaction of every change that emits a domain event, before the
 	// event is queued (the service desk recomputes SLA clocks and queues customer emails).
 	OnEvent func(ctx context.Context, tx pgx.Tx, actor *authz.Actor, p dbq.Project, issue *dbq.Issue, event string, data map[string]any) error
@@ -129,6 +129,51 @@ var templates = func() []Template {
 }()
 
 func Templates() []Template { return templates }
+
+// ServiceStarter is the starting content of a new service desk: the service template with
+// issue types (and wording) for a kind of team. The desk's request types, queues and SLAs
+// for it are the servicedesk package's.
+type ServiceStarter struct {
+	ID, Name, Description string
+	Template              Template
+}
+
+// Service desk starters. StarterIT is the service template itself and the default.
+const (
+	StarterIT      = "it"
+	StarterHR      = "hr"
+	StarterGeneral = "general"
+)
+
+var serviceStarters = func() []ServiceStarter {
+	out := []ServiceStarter{{ID: StarterIT, Name: "IT help desk", Description: "IT help, problems, hardware and changes: service requests, incidents and changes."}}
+	for _, id := range []string{StarterHR, StarterGeneral} {
+		b, err := templateFS.ReadFile("templates/service_" + id + ".yaml")
+		if err != nil {
+			panic(err)
+		}
+		var t Template
+		if err := yaml.Unmarshal(b, &t); err != nil {
+			panic(fmt.Sprintf("service starter %s: %v", id, err))
+		}
+		out = append(out, ServiceStarter{ID: id, Name: t.Name, Description: t.Description, Template: t})
+	}
+	it, _ := templateByID(ServiceTemplate)
+	out[0].Template = it
+	return out
+}()
+
+// ServiceStarters lists the starters of the service template, the default first.
+func ServiceStarters() []ServiceStarter { return serviceStarters }
+
+func serviceStarter(id string) (ServiceStarter, bool) {
+	for _, st := range serviceStarters {
+		if st.ID == id {
+			return st, true
+		}
+	}
+	return ServiceStarter{}, false
+}
 
 func templateByID(id string) (Template, bool) {
 	for _, t := range templates {

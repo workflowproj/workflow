@@ -2,7 +2,8 @@
 -- Service desks and their customers
 
 -- name: CreateServiceDesk :one
-INSERT INTO service_desks (project_id, portal_name, portal_description) VALUES (@project_id, @portal_name, @portal_description)
+INSERT INTO service_desks (project_id, portal_name, portal_description, requester_term)
+VALUES (@project_id, @portal_name, @portal_description, @requester_term)
 ON CONFLICT (project_id) DO UPDATE SET updated_at = now()
 RETURNING *;
 
@@ -11,7 +12,7 @@ SELECT * FROM service_desks WHERE project_id = $1;
 
 -- name: UpdateServiceDesk :one
 UPDATE service_desks SET portal_name = @portal_name, portal_description = @portal_description,
-    portal_access = @portal_access, self_signup = @self_signup, updated_at = now()
+    portal_access = @portal_access, self_signup = @self_signup, requester_term = @requester_term, updated_at = now()
 WHERE project_id = @project_id
 RETURNING *;
 

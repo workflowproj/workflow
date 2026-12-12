@@ -8,6 +8,7 @@ import { Badge, Button, EmptyState, Field, IconButton, Input, Modal, PageHeader,
 import { ErrorBox } from "@/components/ErrorBox";
 import { Callout, CopyField, SettingsSection, Switch } from "@/features/settings/common";
 import { deskEmailsQuery, queuesQuery, requestTypesQuery, serviceDeskQuery, type InboundEmail, type Queue, type ServiceDesk } from "@/features/servicedesk/api";
+import { deskTerms, REQUESTER_TERMS } from "@/features/servicedesk/terms";
 import { formatDateTime, relativeTime } from "@/lib/format";
 
 // ---------------------------------------------------------------------------
@@ -21,7 +22,7 @@ export function PortalSettings() {
   const desk = useQuery(serviceDeskQuery(projectKey));
   return (
     <div className="flex max-w-3xl flex-col gap-5">
-      <PageHeader title="Help centre" subtitle="What customers see when they raise requests, and who may raise them." />
+      <PageHeader title="Help centre" subtitle={`What ${deskTerms(desk.data?.requesterTerm).many} see when they raise requests, and who may raise them.`} />
       {desk.error && <ErrorBox error={desk.error} />}
       {desk.isLoading ? (
         <PageSpinner />
@@ -63,7 +64,7 @@ function WhatsNewSection({ desk }: { desk: ServiceDesk }) {
   return (
     <SettingsSection
       title="What's new"
-      description="Customers read the release notes that these projects publish on the help centre's What's new page: only the notes, never the issues."
+      description={`${deskTerms(desk.requesterTerm).Many} read the release notes that these projects publish on the help centre's What's new page: only the notes, never the issues.`}
     >
       {chosen.length === 0 ? (
         <p className="px-4 pt-4 text-sm text-muted">No projects yet. The What's new page appears once a chosen project publishes release notes.</p>
@@ -144,7 +145,7 @@ function EmailSection({ desk }: { desk: ServiceDesk }) {
   return (
     <SettingsSection
       title="Email"
-      description="Emails to the desk's address become requests, and customers can answer the desk's emails: their answers are added to the request as replies."
+      description={`Emails to the desk's address become requests, and ${deskTerms(desk.requesterTerm).many} can answer the desk's emails: their answers are added to the request as replies.`}
     >
       <form
         className="flex flex-col gap-4 p-4"
@@ -203,8 +204,8 @@ function EmailSection({ desk }: { desk: ServiceDesk }) {
           <legend className="mb-1.5 text-[13px] font-medium">Who can raise requests by email</legend>
           {(
             [
-              ["customers", "The desk's customers", "Email from anyone else is turned away (and listed below)."],
-              ["anyone", "Anyone", "An unknown sender gets a customer account and is added to the desk's customers. Addresses at your sign-in domains are still turned away."],
+              ["customers", `The desk's ${deskTerms(desk.requesterTerm).many}`, "Email from anyone else is turned away (and listed below)."],
+              ["anyone", "Anyone", `An unknown sender gets a customer account and is added to the desk's ${deskTerms(desk.requesterTerm).many}. Addresses at your sign-in domains are still turned away.`],
             ] as const
           ).map(([v, label, hint]) => (
             <label key={v} className="flex cursor-pointer items-start gap-2.5 rounded-md border border-line px-3 py-2.5 has-checked:border-accent has-checked:bg-accent-soft/40">
@@ -301,12 +302,14 @@ function PortalForm({ desk }: { desk: ServiceDesk }) {
   const [description, setDescription] = useState(desk.portalDescription);
   const [access, setAccess] = useState(desk.portalAccess);
   const [selfSignup, setSelfSignup] = useState(desk.selfSignup);
+  const [term, setTerm] = useState(desk.requesterTerm);
+  const t = deskTerms(term);
   const save = useMutation({
     mutationFn: () =>
       unwrap(
         api.PATCH("/projects/{projectKey}/service-desk", {
           params: { path: { projectKey: desk.projectKey } },
-          body: { portalName: name.trim(), portalDescription: description.trim(), portalAccess: access, selfSignup },
+          body: { portalName: name.trim(), portalDescription: description.trim(), portalAccess: access, selfSignup, requesterTerm: term },
         }),
       ),
     onSuccess: (d) => {
@@ -316,7 +319,7 @@ function PortalForm({ desk }: { desk: ServiceDesk }) {
     },
   });
   const errs = save.error instanceof ApiError ? save.error.fieldErrors() : {};
-  const dirty = name !== desk.portalName || description !== desk.portalDescription || access !== desk.portalAccess || selfSignup !== desk.selfSignup;
+  const dirty = name !== desk.portalName || description !== desk.portalDescription || access !== desk.portalAccess || selfSignup !== desk.selfSignup || term !== desk.requesterTerm;
   const signupUrl = new URL(`/portal/signup/${desk.projectKey}`, desk.portalUrl).toString();
   const emailDelivery = useQuery(providersQuery).data?.emailDelivery;
   return (
@@ -350,6 +353,21 @@ function PortalForm({ desk }: { desk: ServiceDesk }) {
             <Field label="Description" hint="Shown under the name on the help centre's front page." error={errs.portalDescription}>
               {(id) => <Textarea id={id} rows={3} value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} />}
             </Field>
+            <Field
+              label="The people you support are called"
+              hint={`${REQUESTER_TERMS.find((r) => r.value === term)?.hint} Wording only, in this project's screens for the team: "Reply to ${t.one}", the ${t.Many} page. It changes no access.`}
+              error={errs.requesterTerm}
+            >
+              {(id) => (
+                <Select id={id} value={term} onChange={(e) => setTerm(e.target.value as typeof term)} className="max-w-56">
+                  {REQUESTER_TERMS.map((r) => (
+                    <option key={r.value} value={r.value}>
+                      {r.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
           </div>
         </SettingsSection>
         <SettingsSection title="Who can raise requests">
@@ -358,8 +376,8 @@ function PortalForm({ desk }: { desk: ServiceDesk }) {
               <legend className="sr-only">Who can raise requests</legend>
               {(
                 [
-                  ["customers", "Customers on the list", "The people on the Customers page, plus the project's own members."],
-                  ["organisation", "Customers and everyone in the organisation", "Organisation members (not guests) can raise requests without being added as customers."],
+                  ["customers", `${t.Many} on the list`, `The people on the ${t.Many} page, plus the project's own members.`],
+                  ["organisation", `${t.Many} and everyone in the organisation`, `Organisation members (not guests) can raise requests without being added as ${t.many}.`],
                 ] as const
               ).map(([v, label, hint]) => (
                 <label
@@ -375,7 +393,7 @@ function PortalForm({ desk }: { desk: ServiceDesk }) {
               ))}
             </fieldset>
             <div className="flex flex-col gap-1.5 border-t border-line pt-4">
-              <Switch checked={selfSignup} onChange={setSelfSignup} label="Let people sign up as customers" />
+              <Switch checked={selfSignup} onChange={setSelfSignup} label={`Let people sign up as ${t.many}`} />
               <p className="text-[13px] text-muted">
                 Anyone with the sign-up link can create a customer account after confirming their email address. Needs password sign-in (local accounts) to be enabled.
               </p>

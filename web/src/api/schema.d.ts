@@ -3993,6 +3993,14 @@ export interface components {
             risksDecisions: boolean;
             issueTypes: components["schemas"]["TemplateIssueType"][];
             workflows: string[];
+            /** @description The service template only: the starting content to choose from, the default first */
+            starters?: components["schemas"]["TemplateStarter"][];
+        };
+        TemplateStarter: {
+            id: components["schemas"]["DeskStarter"];
+            name: string;
+            description: string;
+            issueTypes: components["schemas"]["TemplateIssueType"][];
         };
         TemplateIssueType: {
             key: string;
@@ -4044,6 +4052,8 @@ export interface components {
              * @default false
              */
             licences?: boolean;
+            /** @description Service desks only: the starting content (default it) */
+            deskStarter?: components["schemas"]["DeskStarter"];
         };
         ProjectPatch: {
             /** @description Renaming keeps the old key as an alias */
@@ -6657,8 +6667,19 @@ export interface components {
          * @enum {string}
          */
         PortalAccess: "customers" | "organisation";
+        /**
+         * @description What the desk calls the people it supports, in the agent app and in emails (an HR desk has employees). Wording only: it changes no access.
+         * @enum {string}
+         */
+        RequesterTerm: "customer" | "employee" | "colleague" | "client" | "requester";
+        /**
+         * @description The starting content of a new service desk: issue types, request types, queues and wording for an IT, HR or general team
+         * @enum {string}
+         */
+        DeskStarter: "it" | "hr" | "general";
         ServiceDesk: {
             projectKey: string;
+            requesterTerm: components["schemas"]["RequesterTerm"];
             portalName: string;
             portalDescription: string;
             portalAccess: components["schemas"]["PortalAccess"];
@@ -6696,6 +6717,7 @@ export interface components {
             portalDescription?: string;
             portalAccess?: components["schemas"]["PortalAccess"];
             selfSignup?: boolean;
+            requesterTerm?: components["schemas"]["RequesterTerm"];
             /** @description Software projects (ones you can browse) whose published release notes the help centre shows; replaces the list */
             releaseNotesProjectKeys?: string[];
             /** @description The desk's email address; empty to stop taking email */
@@ -6792,7 +6814,7 @@ export interface components {
         RequestTypeInput: {
             name: string;
             description?: string;
-            /** @description help, bug, laptop, key, access, question, change or document */
+            /** @description One of the icons the help centre draws: help, bug, laptop, key, access, question, change, document, person, people, calendar, money, heart, briefcase, home, shield, chat or star */
             icon?: string;
             issueTypeKey: string;
             group?: string;

@@ -32,6 +32,9 @@ type ProjectInput struct {
 	RisksDecisions *bool
 	// Licences turns the software licence register on; nil leaves it off.
 	Licences *bool
+	// DeskStarter picks a service desk's starting content (ServiceStarters); "" is the IT one.
+	// Only the service template takes it.
+	DeskStarter string
 }
 
 // ProjectWithAccess pairs a project with the caller's permissions in it.
@@ -132,6 +135,20 @@ func (s *Service) CreateProject(ctx context.Context, actor *authz.Actor, in Proj
 	if !ok {
 		return dbq.Project{}, apperr.Invalid("template", "unknown template %q", in.Template)
 	}
+	if in.DeskStarter != "" {
+		if tpl.ID != ServiceTemplate {
+			return dbq.Project{}, apperr.Invalid("deskStarter", "only service desks have a starter")
+		}
+		st, ok := serviceStarter(in.DeskStarter)
+		if !ok {
+			return dbq.Project{}, apperr.Invalid("deskStarter", "unknown starter %q", in.DeskStarter)
+		}
+		// The starter's workflow and issue types; the project is a service project all the same.
+		st.Template.ID = tpl.ID
+		tpl = st.Template
+	} else if tpl.ID == ServiceTemplate {
+		in.DeskStarter = StarterIT
+	}
 	var project dbq.Project
 	err := s.tx(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
 		if used, err := s.keyInUse(ctx, q, in.Key, nil); err != nil {
@@ -183,11 +200,11 @@ func (s *Service) CreateProject(ctx context.Context, actor *authz.Actor, in Proj
 			}
 		}
 		if s.AfterCreateProject != nil {
-			if err := s.AfterCreateProject(ctx, tx, q, actor, project); err != nil {
+			if err := s.AfterCreateProject(ctx, tx, q, actor, project, in); err != nil {
 				return err
 			}
 		}
-		Audit(ctx, q, actor, "project.create", "project", project.ID.String(), &project.ID, map[string]any{"key": project.Key, "template": tpl.ID})
+		Audit(ctx, q, actor, "project.create", "project", project.ID.String(), &project.ID, projectCreateAudit(project, tpl, in))
 		return nil
 	})
 	if err == nil {
@@ -872,4 +889,12 @@ func setLicences(ctx context.Context, q *dbq.Queries, actor *authz.Actor, p dbq.
 	}
 	Audit(ctx, q, actor, "project.licences", "project", p.ID.String(), &p.ID, map[string]any{"on": on})
 	return out, nil
+}
+
+func projectCreateAudit(p dbq.Project, tpl Template, in ProjectInput) map[string]any {
+	out := map[string]any{"key": p.Key, "template": tpl.ID}
+	if in.DeskStarter != "" {
+		out["deskStarter"] = in.DeskStarter
+	}
+	return out
 }

@@ -10,6 +10,7 @@ import { useIssue } from "@/features/issues/issue-context";
 import { requestTypesQuery, serviceRequestQuery, type Approval, type ServiceRequest } from "./api";
 import { SlaBadge } from "./bits";
 import { formatSeconds } from "./sla";
+import { useDeskTerms } from "./terms";
 
 /**
  * RequestPanel is the service-request side of an issue in a service project: its request type
@@ -68,6 +69,7 @@ export function RequestPanel() {
 
 function RequestType({ request: r }: { request: ServiceRequest }) {
   const { issue } = useIssue();
+  const terms = useDeskTerms(issue.projectKey);
   const qc = useQueryClient();
   const toast = useToast();
   const { data: types = [] } = useQuery(requestTypesQuery(issue.projectKey));
@@ -85,7 +87,7 @@ function RequestType({ request: r }: { request: ServiceRequest }) {
         Request type
       </label>
       <Select id="request-type" disabled={!issue.permissions.edit || set.isPending} value={r.requestType?.id ?? ""} onChange={(e) => e.target.value && set.mutate(e.target.value)}>
-        {!r.requestType && <option value="">None: not shown to the customer</option>}
+        {!r.requestType && <option value="">None: not shown to the {terms.one}</option>}
         {types.map((t) => (
           <option key={t.id} value={t.id}>
             {t.name}

@@ -360,7 +360,7 @@ func (s *Service) CheckBreaches(ctx context.Context) error {
 
 // slaDefaults are a new service project's SLAs: business hours, priority-based goals, paused
 // while waiting for the customer or an approval.
-func (s *Service) seedSLAs(ctx context.Context, q *dbq.Queries, p dbq.Project) error {
+func (s *Service) seedSLAs(ctx context.Context, q *dbq.Queries, p dbq.Project, waiting string) error {
 	hours := []hoursJSON{}
 	for d := 1; d <= 5; d++ {
 		hours = append(hours, hoursJSON{Day: d, Start: "09:00", End: "17:00"})
@@ -371,7 +371,7 @@ func (s *Service) seedSLAs(ctx context.Context, q *dbq.Queries, p dbq.Project) e
 		return err
 	}
 	var pause []uuid.UUID
-	for _, name := range []string{statusWaitingForCustomer, statusPendingApproval} {
+	for _, name := range []string{waiting, statusPendingApproval} {
 		if st, err := q.GetStatusByName(ctx, name); err == nil {
 			pause = append(pause, st.ID)
 		}

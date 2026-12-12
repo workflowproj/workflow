@@ -15,6 +15,7 @@ import { useEscapeLayer } from "@/lib/escape";
 import { useIssue } from "./issue-context";
 import { worklogsQuery } from "@/features/time/api";
 import { WorklogList } from "@/features/time/WorklogList";
+import { useDeskTerms, useProjectDeskTerms, type DeskTerms } from "@/features/servicedesk/terms";
 
 type Comment = Schemas["Comment"];
 type HistoryEntry = Schemas["HistoryEntry"];
@@ -88,6 +89,7 @@ const automationUser = { displayName: "Automation", kind: "automation" };
 
 function CommentItem({ comment: c }: { comment: Comment }) {
   const { issue } = useIssue();
+  const t = useProjectDeskTerms(issue.projectKey);
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
@@ -128,7 +130,7 @@ function CommentItem({ comment: c }: { comment: Comment }) {
           )}
           {c.visibility === "public" && c.source !== "portal" && (
             <Badge tone="success">
-              <Reply aria-hidden className="size-3" /> Reply to customer
+              <Reply aria-hidden className="size-3" /> Reply to {t.one}
             </Badge>
           )}
           <time dateTime={c.createdAt} title={formatDateTime(c.createdAt)} className="text-xs text-muted">
@@ -191,6 +193,7 @@ function Composer() {
   const [body, setBody] = useState("");
   // Service requests: a reply reaches the customer, an internal note only agents.
   const service = project?.template === "service";
+  const t = useDeskTerms(issue.projectKey, service);
   const [visibility, setVisibility] = useState<Visibility>("internal");
   const start = (v?: Visibility) => {
     if (v) setVisibility(v);
@@ -218,16 +221,16 @@ function Composer() {
       <div className="min-w-0 flex-1">
         {open ? (
           <div className={cn(internal && "rounded-lg border-l-2 border-warning bg-warning-soft/40 p-2")}>
-            {service && <VisibilityToggle value={visibility} onChange={setVisibility} />}
+            {service && <VisibilityToggle value={visibility} onChange={setVisibility} terms={t} />}
             <MarkdownEditor
-              label={!service ? "Comment" : internal ? "Internal note" : "Reply to the customer"}
+              label={!service ? "Comment" : internal ? "Internal note" : `Reply to the ${t.one}`}
               value={body}
               onChange={setBody}
               autoFocus
               onSubmit={submit}
               minHeight={80}
               mentionProject={issue.projectKey}
-              placeholder={!service ? "Add a comment… Markdown is supported" : internal ? "Only agents will see this note…" : "Reply to the customer… they get it by email too"}
+              placeholder={!service ? "Add a comment… Markdown is supported" : internal ? "Only agents will see this note…" : `Reply to the ${t.one}… they get it by email too`}
             />
             <div className="mt-2 flex items-center gap-2">
               <Button size="sm" variant="primary" onClick={submit} loading={post.isPending} disabled={!body.trim()}>
@@ -252,7 +255,7 @@ function Composer() {
               Add internal note
             </Button>
             <Button size="sm" icon={<Reply className="size-3.5" />} onClick={() => start("public")}>
-              Reply to customer
+              Reply to {t.one}
             </Button>
           </div>
         ) : (
@@ -270,10 +273,10 @@ function Composer() {
 }
 
 /** VisibilityToggle switches a service request comment between an internal note and a reply to the customer. */
-function VisibilityToggle({ value, onChange }: { value: Visibility; onChange: (v: Visibility) => void }) {
+function VisibilityToggle({ value, onChange, terms }: { value: Visibility; onChange: (v: Visibility) => void; terms: DeskTerms }) {
   const options = [
     { v: "internal" as const, label: "Internal note", icon: Lock },
-    { v: "public" as const, label: "Reply to customer", icon: Reply },
+    { v: "public" as const, label: `Reply to ${terms.one}`, icon: Reply },
   ];
   return (
     <div role="radiogroup" aria-label="Who sees this comment" className="mb-2 inline-flex rounded-md border border-line-strong bg-surface p-0.5">
@@ -321,11 +324,12 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 // Service requests: what kind of comment was added (the history keeps no comment text).
-const COMMENT_KINDS: Record<string, string> = {
-  "Internal note": "added an internal note",
-  "Reply to customer": "replied to the customer",
-  "Reply from the portal": "commented from the help centre",
-};
+const commentKind = (kind: string | undefined, t: DeskTerms) =>
+  ({
+    "Internal note": "added an internal note",
+    "Reply to customer": `replied to the ${t.one}`,
+    "Reply from the portal": "commented from the help centre",
+  })[kind ?? ""] ?? "commented";
 
 const actorNames: Record<string, string> = { automation: "Automation", system: "System", scm: "Git integration" };
 
@@ -363,6 +367,8 @@ function Value({ v, field }: { v?: string; field: string }) {
 }
 
 function Change({ entry: h }: { entry: HistoryEntry }) {
+  const { issue } = useIssue();
+  const t = useProjectDeskTerms(issue.projectKey);
   switch (h.field) {
     case "created":
       return <span className="text-muted">created the issue</span>;
@@ -398,7 +404,7 @@ function Change({ entry: h }: { entry: HistoryEntry }) {
         </span>
       );
     case "comment":
-      return <span className="text-muted">{COMMENT_KINDS[h.to ?? ""] ?? "commented"}</span>;
+      return <span className="text-muted">{commentKind(h.to, t)}</span>;
     case "approval":
       return (
         <span className="text-muted">
