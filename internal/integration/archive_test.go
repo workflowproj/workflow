@@ -63,6 +63,8 @@ var archiveExempt = map[string]string{
 	// A bulk change belongs to the person who started it; each issue in an archived project is
 	// skipped with project_archived (TestBulkArchived).
 	"createBulkOperation": "per issue", "cancelBulkOperation": "own operation",
+	// Reads the stored key (audited), changes nothing; allowed in an archived project (TestArchive).
+	"revealLicenceKey": "read",
 	// The archive lifecycle itself (TestArchive).
 	"archiveProject": "lifecycle", "restoreProject": "lifecycle", "deleteProject": "lifecycle",
 }
@@ -101,6 +103,7 @@ type archiveFixtures struct {
 	rule, channel, webhook, issueType, member, workflow, workflowYAML string
 	requestType, queue, customer, bobID, catID                        string
 	requestTypeBody, sla                                              obj
+	licence, seat                                                     string
 }
 
 func archiveRows(f archiveFixtures) []archiveRow {
@@ -129,6 +132,11 @@ func archiveRows(f archiveFixtures) []archiveRow {
 		{op: "shipRelease", method: "POST", path: "/releases/" + f.release + "/release", body: obj{}},
 		{op: "deleteRelease", method: "DELETE", path: "/releases/" + f.release},
 		{op: "updateReleaseSettings", method: "PATCH", path: "/projects/ARC/release-settings", body: obj{"createFromTags": true}},
+		{op: "createLicence", method: "POST", path: "/projects/ARC/licences", body: obj{"name": "Late"}},
+		{op: "updateLicence", method: "PATCH", path: "/licences/" + f.licence, body: obj{"name": "Renamed"}},
+		{op: "assignLicenceSeat", method: "POST", path: "/licences/" + f.licence + "/seats", body: obj{"name": "Late Holder"}},
+		{op: "removeLicenceSeat", method: "DELETE", path: "/licences/" + f.licence + "/seats/" + f.seat},
+		{op: "deleteLicence", method: "DELETE", path: "/licences/" + f.licence},
 		{op: "createAutomationRule", method: "POST", path: "/projects/ARC/automation-rules", body: obj{"name": "x", "trigger": obj{"type": "issue.created"}, "actions": []obj{{"type": "add_label", "label": "x"}}}},
 		{op: "updateAutomationRule", method: "PUT", path: "/automation-rules/" + f.rule, body: obj{"name": "y", "trigger": obj{"type": "issue.created"}, "actions": []obj{{"type": "add_label", "label": "y"}}}},
 		{op: "deleteAutomationRule", method: "DELETE", path: "/automation-rules/" + f.rule},
@@ -234,6 +242,12 @@ func TestArchive(t *testing.T) {
 	f.sprint = str(sprint, "id")
 	ada.must("POST", "/api/v1/projects/ARC/releases", obj{"name": "1.0"}, 201, &release)
 	f.release = str(release, "id")
+	var licence obj
+	ada.must("PATCH", "/api/v1/projects/ARC", obj{"licences": true}, 200, nil)
+	ada.must("POST", "/api/v1/projects/ARC/licences", obj{"name": "Editor", "seatsPurchased": 5, "key": "ABCD-EFGH-IJKL"}, 201, &licence)
+	f.licence = str(licence, "id")
+	ada.must("POST", "/api/v1/licences/"+f.licence+"/seats", obj{"name": "Sam Holder"}, 201, &licence)
+	f.seat = str(licence["seats"].([]any)[0].(obj), "id")
 	ada.must("POST", "/api/v1/issues/"+f.story+"/comments", obj{"body": "First"}, 201, &comment)
 	f.comment = str(comment, "id")
 	ada.must("POST", "/api/v1/issues/"+f.story+"/worklogs", obj{"timeSpentSeconds": 600}, 201, &worklog)
@@ -368,6 +382,13 @@ func TestArchive(t *testing.T) {
 		t.Errorf("refusal: %s", r.Body)
 	}
 	eq(t, str(bob.issue(f.story), "summary"), "Pay by card", "unchanged")
+	// The licence register stays readable, key included, for those who managed it.
+	var reg, key obj
+	bob.get("/api/v1/projects/ARC/licences", &reg)
+	eq(t, len(reg["items"].([]any)), 1, "licences of an archived project")
+	eq(t, reg["items"].([]any)[0].(obj)["canManage"], any(false), "read-only")
+	ada.must("POST", "/api/v1/licences/"+f.licence+"/key/reveal", nil, 200, &key)
+	eq(t, str(key, "key"), "ABCD-EFGH-IJKL", "key of an archived project's licence")
 
 	// Saving a timeline keeps the archived project, which shows again when restored.
 	bob.must("PUT", "/api/v1/timeline-views/"+str(view, "id"), obj{"name": "Both, renamed", "projects": []string{"OTH"}}, 200, &view)

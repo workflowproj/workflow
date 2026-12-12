@@ -114,7 +114,7 @@ func (s *Server) CreateProject(ctx context.Context, req api.CreateProjectRequest
 	if b.Access != nil && *b.Access == api.ProjectAccessPrivate {
 		openRole = ""
 	}
-	p, err := s.Tracker.CreateProject(ctx, a, tracker.ProjectInput{Key: b.Key, Name: b.Name, Description: deref(b.Description), Template: b.Template, OpenRoleKey: openRole, RisksDecisions: b.RisksDecisions})
+	p, err := s.Tracker.CreateProject(ctx, a, tracker.ProjectInput{Key: b.Key, Name: b.Name, Description: deref(b.Description), Template: b.Template, OpenRoleKey: openRole, RisksDecisions: b.RisksDecisions, Licences: b.Licences})
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +132,7 @@ func (s *Server) UpdateProject(ctx context.Context, req api.UpdateProjectRequest
 		return nil, err
 	}
 	b := req.Body
-	patch := tracker.ProjectPatch{Key: b.Key, Name: b.Name, Description: b.Description, RisksDecisions: b.RisksDecisions}
+	patch := tracker.ProjectPatch{Key: b.Key, Name: b.Name, Description: b.Description, RisksDecisions: b.RisksDecisions, Licences: b.Licences}
 	if b.LeadId.IsSpecified() {
 		var lead *uuid.UUID
 		if !b.LeadId.IsNull() {

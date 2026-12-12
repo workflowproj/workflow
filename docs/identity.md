@@ -349,6 +349,7 @@ to people or groups. Permissions:
 | `issue.create`, `issue.edit`, `issue.edit_others`, `issue.delete` | |
 | `issue.transition`, `issue.assign`, `issue.comment`, `comment.moderate` | |
 | `sprint.manage`, `release.manage`, `board.manage` | planning |
+| `licence.manage` | the [software licence register](licences.md): add and change licences, assign seats, see licence keys |
 | `project.admin` | settings, members, workflows, automation, repositories, webhooks |
 
 Someone's permissions in a project are the union of the roles granted to them directly and via

@@ -36,6 +36,7 @@ import (
 	"github.com/workflowproj/workflow/internal/identity/local"
 	"github.com/workflowproj/workflow/internal/jiraimport"
 	"github.com/workflowproj/workflow/internal/jobs"
+	"github.com/workflowproj/workflow/internal/licences"
 	"github.com/workflowproj/workflow/internal/mail"
 	"github.com/workflowproj/workflow/internal/mcpserver"
 	"github.com/workflowproj/workflow/internal/notify"
@@ -72,6 +73,8 @@ type Server struct {
 	ServiceDesk *servicedesk.Service
 	// Slack is the Slack app.
 	Slack *slackapp.Service
+	// Licences is the software licence register.
+	Licences *licences.Service
 
 	limitState limitState
 }
@@ -215,6 +218,7 @@ func (s *Server) WebHandler(ui http.Handler) http.Handler {
 	api.HandlerWithOptions(strict, api.StdHTTPServerOptions{BaseURL: "/api/v1", BaseRouter: mux, ErrorHandlerFunc: badRequest(s.Log)})
 	mux.HandleFunc("GET /api/v1/events", s.streamEvents)
 	mux.HandleFunc("GET /api/v1/search/export", s.exportSearch)
+	mux.HandleFunc("GET /api/v1/licences/export", s.exportLicences)
 	mux.HandleFunc("GET /api/v1/openapi.yaml", s.openAPI)
 	mux.HandleFunc("GET /api/v1/dev/mailbox", s.devMailbox)
 	mux.HandleFunc("GET /api/v1/openapi.json", s.openAPI)

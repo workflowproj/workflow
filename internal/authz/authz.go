@@ -31,6 +31,8 @@ const (
 	ProjectAdmin    Permission = "project.admin"
 	// CustomerManage lets agents invite and remove a service project's customers.
 	CustomerManage Permission = "customer.manage"
+	// LicenceManage lets people keep a project's software licence register.
+	LicenceManage Permission = "licence.manage"
 	// ProjectWrite is not a grantable permission: it is browse access to a project that is not
 	// archived. Writes that need no other permission (watching, linking, logging work, ranking)
 	// ask for it, so an archived project refuses them too. Roles cannot hold it (IsKnown).
@@ -57,6 +59,7 @@ var Permissions = []PermissionInfo{
 	{BoardManage, "Create and configure boards"},
 	{ProjectAdmin, "Administer the project: settings, members, issue types, workflows, integrations"},
 	{CustomerManage, "Invite and remove the customers of a service project"},
+	{LicenceManage, "Manage software licences: add, edit and delete them, assign seats, see licence keys"},
 }
 
 func IsKnown(p string) bool {

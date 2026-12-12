@@ -291,6 +291,11 @@ type Maintenance struct{}
 
 func (Maintenance) Kind() string { return "maintenance" }
 
+// LicenceRenewals reminds the owners of software licences that renew soon (each reminder once).
+type LicenceRenewals struct{}
+
+func (LicenceRenewals) Kind() string { return "licence_renewals" }
+
 // JiraImport runs a scan or an import of a Jira site (see the jiraimport package) in
 // checkpointed steps; when a job has worked for its time budget it enqueues the next Seq.
 type JiraImport struct {

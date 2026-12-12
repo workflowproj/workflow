@@ -98,6 +98,7 @@ internal ingress, like the UI and API; assistants must be able to reach that add
 | `get_board` | a board's columns and issues (the active sprint on a Scrum board) |
 | `get_sprint_report` | a sprint's commitment, completion, scope change and day-by-day burndown |
 | `get_programme` | a programme's roadmap: its initiatives with the team epics under them, progress, forecasts and flags, and team epics under no initiative ([programmes.md](programmes.md)) |
+| `list_licences` | software licences in the projects you can browse: seats, costs per currency, renewals ([licences.md](licences.md)); never licence keys |
 | `get_metrics` | `summary`, `breakdown`, `cycle_time`, `created_resolved`, `cumulative_flow` or `velocity` over projects and a query |
 | `find_users` | people by name or email |
 | `create_issue` | create an issue (type, summary, Markdown description, priority, assignee by email or `me`, parent, labels, points, sprint, dates, custom `fields` by key such as a risk's `risk_likelihood` and `risk_impact`) |

@@ -91,7 +91,7 @@ func TestMCPServer(t *testing.T) {
 			t.Fatal("read tools are marked read-only")
 		}
 	}
-	for _, want := range []string{"search_issues", "get_issue", "create_issue", "update_issue", "transition_issue", "add_comment", "get_metrics", "get_sprint_report", "get_programme"} {
+	for _, want := range []string{"search_issues", "get_issue", "create_issue", "update_issue", "transition_issue", "add_comment", "get_metrics", "get_sprint_report", "get_programme", "list_licences"} {
 		if !slices.Contains(names, want) {
 			t.Fatalf("missing tool %s in %v", want, names)
 		}
@@ -99,6 +99,7 @@ func TestMCPServer(t *testing.T) {
 
 	wantContains(t, mustCall(t, cs, "whoami", obj{}), "Ada <ada@example.com>", "read, write")
 	wantContains(t, mustCall(t, cs, "list_projects", obj{}), "AI — ")
+	wantContains(t, mustCall(t, cs, "list_licences", obj{}), "None of the projects")
 	wantContains(t, mustCall(t, cs, "get_project", obj{"key": "AI"}), "story — Story", "Sprints:", "Boards:")
 
 	// Create, update, transition, comment, link.

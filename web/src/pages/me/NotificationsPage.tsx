@@ -35,6 +35,8 @@ export function NotificationsPage() {
   const open = (n: Notification) => {
     if (!n.readAt) mark.mutate([n.id]);
     if (n.issueKey) navigate({ to: "/browse/$issueKey", params: { issueKey: n.issueKey } });
+    // Notifications about something other than an issue (a licence renewal) carry a path in the app.
+    else if (n.link?.startsWith("/") && !n.link.startsWith("//")) navigate({ to: n.link });
   };
 
   return (

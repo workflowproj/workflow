@@ -118,6 +118,7 @@ func (a *App) handlers() []handler {
 		reg(a.JiraImport.Budget+5*time.Minute, a.JiraImport.Work),
 		reg(a.Bulk.Budget+4*time.Minute, a.Bulk.Work),
 		reg(time.Minute, func(ctx context.Context, _ jobs.BulkRescue) error { return a.Bulk.Rescue(ctx) }),
+		reg(10*time.Minute, func(ctx context.Context, _ jobs.LicenceRenewals) error { return a.Licences.Remind(ctx) }),
 		reg(time.Minute, a.ServiceDesk.HandleEvent),
 		reg(2*time.Minute, a.ServiceDesk.ProcessEmail),
 		reg(5*time.Minute, func(ctx context.Context, _ jobs.InboundEmailPoll) error { return a.ServiceDesk.PollMailbox(ctx) }),
@@ -151,6 +152,7 @@ func (a *App) periodicJobs() []*river.PeriodicJob {
 	out := []*river.PeriodicJob{
 		every(time.Minute, jobs.AutomationSchedule{}),
 		every(time.Hour, jobs.Maintenance{}),
+		every(6*time.Hour, jobs.LicenceRenewals{}),
 		every(5*time.Minute, jobs.EmailDigests{}),
 		every(time.Minute, jobs.SLACheck{}),
 		every(time.Minute, jobs.BulkRescue{}),

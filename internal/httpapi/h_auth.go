@@ -152,6 +152,10 @@ func (s *Server) ListNotifications(ctx context.Context, req api.ListNotification
 	actors := map[uuid.UUID]*api.User{}
 	for _, n := range rows {
 		v := api.Notification{Id: n.ID, Kind: n.Kind, Title: n.Title, Body: n.Body, ReadAt: n.ReadAt, CreatedAt: n.CreatedAt}
+		if n.Link != "" {
+			link := n.Link
+			v.Link = &link
+		}
 		if n.IssueKey != "" {
 			k := n.IssueKey
 			v.IssueKey = &k

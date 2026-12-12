@@ -70,6 +70,15 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
   const sd = projectKey("AXSD");
   await a.post("/projects", { key: sd, name: `Help ${sd}`, template: "service" });
   const me = await a.get("/me");
+  // A licence register: a named licence with a seat holder, a key and a renewal coming up.
+  await a.patch(`/projects/${key}`, { licences: true });
+  const soon = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const licence = await a.post(`/projects/${key}/licences`, {
+    name: "Editor Pro", vendor: "Acme", seatsPurchased: 3, cost: 10, currency: "GBP", costBasis: "per_seat", billingPeriod: "monthly",
+    ownerId: me.id, renewalDate: soon, autoRenew: true, noticeDays: 14, key: "AAAA-BBBB-CCCC-DDDD", notes: "Renew with the **design** team.",
+  });
+  await a.post(`/licences/${licence.id}/seats`, { userId: me.id });
+  await a.post(`/projects/${key}/licences`, { name: "CAD Suite", model: "floating", seatsPurchased: 20, seatsInUse: 15, cost: 5000, currency: "EUR", costBasis: "total", status: "trial" });
   // A comment with a mention (of yourself, so nobody is notified).
   await a.post(`/issues/${story.key}/comments`, { body: `Thanks [@${me.displayName}](mention:${me.id})` });
   const types: { id: string; name: string; description: string; icon: string; issueType: { key: string }; group: string; position: number; fields: { field: string; label: string; required: boolean }[] }[] =
@@ -145,6 +154,9 @@ test("accessibility: main pages in light and dark mode", async ({ page, browser 
     ["profile", "/profile"],
     ["notifications", "/notifications"],
     ["timesheet", "/timesheet"],
+    ["licences across projects", "/licences"],
+    ["project licences", `/projects/${key}/licences`],
+    ["licence drawer", `/projects/${key}/licences?licence=${licence.id}`],
     ["admin users", "/admin/users"],
     ["admin email", "/admin/email"],
     ["admin slack", "/admin/slack"],

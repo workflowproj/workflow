@@ -2233,6 +2233,152 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectKey}/licences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A project's software licences, with what they come to
+         * @description For anyone who can browse the project. Answers 404 `licences_off` while the project's
+         *     Licences section is off. Licence keys are never part of a licence: see `hasKey`.
+         */
+        get: operations["listProjectLicences"];
+        put?: never;
+        /** Add a licence (needs licence.manage) */
+        post: operations["createLicence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/licences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The licences of every project you can browse that has the section on
+         * @description Archived projects are left out. Totals are per currency; nothing is converted.
+         */
+        get: operations["listLicences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/licences/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The same list as GET /licences, as a CSV file
+         * @description Takes the filters of GET /licences. One row per licence; UTF-8 with a byte order mark and
+         *     CRLF line endings, and cells a spreadsheet would run as a formula are prefixed with an
+         *     apostrophe. Licence keys are not exported.
+         */
+        get: operations["exportLicences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/licences/{licenceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One licence, with its seat holders */
+        get: operations["getLicence"];
+        put?: never;
+        post?: never;
+        /** Delete a licence with its seat holders (needs licence.manage) */
+        delete: operations["deleteLicence"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a licence (needs licence.manage)
+         * @description Only the fields sent change. Send `null` to clear seatsPurchased, seatsInUse, ownerId or
+         *     a date. `key` sets the licence key; an empty string removes it.
+         */
+        patch: operations["updateLicence"];
+        trace?: never;
+    };
+    "/licences/{licenceId}/seats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give someone a seat of a licence for named people (needs licence.manage)
+         * @description Either `userId` (someone with an account) or `name` (anyone else). Answers 409
+         *     `no_seats_left` when every purchased seat is taken, `already_holds_seat` for a person who
+         *     has one, and `not_named` for floating and site licences.
+         */
+        post: operations["assignLicenceSeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/licences/{licenceId}/seats/{seatId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take a seat back (needs licence.manage) */
+        delete: operations["removeLicenceSeat"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/licences/{licenceId}/key/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The licence key (needs licence.manage; every reveal is in the audit log)
+         * @description Only for people signed in to the app; access tokens are refused.
+         */
+        post: operations["revealLicenceKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bulk-operations": {
         parameters: {
             query?: never;
@@ -3766,6 +3912,8 @@ export interface components {
             keyAliases?: string[];
             /** @description The Risks and decisions section is on (risk register and decision log) */
             risksDecisions: boolean;
+            /** @description The Licences section is on (software licence register) */
+            licences: boolean;
             /** Format: date-time */
             createdAt: string;
             /** @description The caller's permissions in effect (only project.browse while the project is archived) */
@@ -3791,6 +3939,11 @@ export interface components {
             openRoleKey?: string;
             /** @description Turn the Risks and decisions section on or off; defaults to the template's setting */
             risksDecisions?: boolean;
+            /**
+             * @description Turn the Licences section (software licence register) on
+             * @default false
+             */
+            licences?: boolean;
         };
         ProjectPatch: {
             /** @description Renaming keeps the old key as an alias */
@@ -3806,6 +3959,8 @@ export interface components {
              *     anything is missing) and shows the section; off hides it and keeps the issues.
              */
             risksDecisions?: boolean;
+            /** @description Turn the Licences section on or off; off hides it and keeps the licences */
+            licences?: boolean;
         };
         ProjectMember: {
             /** Format: uuid */
@@ -5315,6 +5470,215 @@ export interface components {
             projectKeys?: string[];
             issueTypeKeys?: string[];
         };
+        /**
+         * @description Only active and trial licences count towards seats and costs.
+         * @enum {string}
+         */
+        LicenceStatus: "active" | "trial" | "cancelled" | "expired";
+        /**
+         * @description named = seats for named people; floating = a number of people at the same time; site = everyone, no seats.
+         * @enum {string}
+         */
+        LicenceModel: "named" | "floating" | "site";
+        /**
+         * @description Whether `cost` is the price of one seat or of the whole licence, per billing period.
+         * @enum {string}
+         */
+        LicenceCostBasis: "per_seat" | "total";
+        /** @enum {string} */
+        LicenceBillingPeriod: "monthly" | "quarterly" | "annual" | "one_time";
+        Licence: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            projectKey: string;
+            projectName: string;
+            name: string;
+            vendor: string;
+            /** @description Markdown */
+            notes: string;
+            owner?: components["schemas"]["User"];
+            status: components["schemas"]["LicenceStatus"];
+            model: components["schemas"]["LicenceModel"];
+            seatsPurchased?: number;
+            /** @description Floating licences: the figure entered by hand */
+            seatsInUse?: number;
+            /** @description Seat holders of a named licence, or seatsInUse of a floating one; absent when not known */
+            seatsUsed?: number;
+            unusedSeats?: number;
+            /**
+             * Format: double
+             * @description The price per billing period
+             */
+            cost: number;
+            /** @description Three-letter currency code */
+            currency: string;
+            costBasis: components["schemas"]["LicenceCostBasis"];
+            billingPeriod: components["schemas"]["LicenceBillingPeriod"];
+            /**
+             * Format: double
+             * @description The recurring cost of a year (0 for a one-time purchase)
+             */
+            yearlyCost: number;
+            /** Format: double */
+            monthlyCost: number;
+            /**
+             * Format: double
+             * @description The cost of a one-time purchase; not part of yearlyCost
+             */
+            oneTimeCost: number;
+            /**
+             * Format: double
+             * @description The share of yearlyCost paid for seats nobody uses
+             */
+            unusedYearlyCost: number;
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            endDate?: string;
+            /** Format: date */
+            renewalDate?: string;
+            autoRenew: boolean;
+            /** @description Days of notice the vendor needs to cancel */
+            noticeDays: number;
+            /**
+             * Format: date
+             * @description The last day to give notice: renewalDate less noticeDays, when the licence renews by itself
+             */
+            noticeBy?: string;
+            costCentre: string;
+            /** @description Purchase order or contract number */
+            reference: string;
+            contractUrl: string;
+            hasKey: boolean;
+            /** @description The end of the stored key, or "stored" for a short one */
+            keyHint: string;
+            /** @description Whether the caller may change the licence and see its key */
+            canManage: boolean;
+            /** @description Seat holders; only on a single licence */
+            seats?: components["schemas"]["LicenceSeat"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        LicenceSeat: {
+            /** Format: uuid */
+            id: string;
+            user?: components["schemas"]["User"];
+            /** @description The holder's name (the person's display name when they have an account) */
+            name: string;
+            email: string;
+            note: string;
+            /** Format: date-time */
+            assignedAt: string;
+        };
+        LicenceSeatInput: {
+            /** Format: uuid */
+            userId?: string;
+            name?: string;
+            email?: string;
+            note?: string;
+        };
+        LicenceInput: {
+            name: string;
+            vendor?: string;
+            notes?: string;
+            /**
+             * Format: uuid
+             * @description Who is told about renewals
+             */
+            ownerId?: string;
+            status?: components["schemas"]["LicenceStatus"];
+            model?: components["schemas"]["LicenceModel"];
+            seatsPurchased?: number;
+            seatsInUse?: number;
+            /** Format: double */
+            cost?: number;
+            /** @description Three-letter code; USD when omitted */
+            currency?: string;
+            costBasis?: components["schemas"]["LicenceCostBasis"];
+            billingPeriod?: components["schemas"]["LicenceBillingPeriod"];
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            endDate?: string;
+            /** Format: date */
+            renewalDate?: string;
+            autoRenew?: boolean;
+            noticeDays?: number;
+            costCentre?: string;
+            reference?: string;
+            contractUrl?: string;
+            /** @description The licence key; stored encrypted and never returned except by the reveal operation */
+            key?: string;
+        };
+        LicencePatch: {
+            name?: string;
+            vendor?: string;
+            notes?: string;
+            /** Format: uuid */
+            ownerId?: string | null;
+            status?: components["schemas"]["LicenceStatus"];
+            model?: components["schemas"]["LicenceModel"];
+            seatsPurchased?: number | null;
+            seatsInUse?: number | null;
+            /** Format: double */
+            cost?: number;
+            currency?: string;
+            costBasis?: components["schemas"]["LicenceCostBasis"];
+            billingPeriod?: components["schemas"]["LicenceBillingPeriod"];
+            /** Format: date */
+            startDate?: string | null;
+            /** Format: date */
+            endDate?: string | null;
+            /** Format: date */
+            renewalDate?: string | null;
+            autoRenew?: boolean;
+            noticeDays?: number;
+            costCentre?: string;
+            reference?: string;
+            contractUrl?: string;
+            key?: string;
+        };
+        LicenceTotal: {
+            currency: string;
+            licences: number;
+            /** Format: double */
+            yearlyCost: number;
+            /** Format: double */
+            monthlyCost: number;
+            /** Format: double */
+            oneTimeCost: number;
+            /** Format: double */
+            unusedYearlyCost: number;
+        };
+        LicenceSummary: {
+            licences: number;
+            /** @description Active and trial licences */
+            live: number;
+            seatsPurchased: number;
+            seatsUsed: number;
+            unusedSeats: number;
+            /** @description Renewal dates in the next 60 days */
+            renewingSoon: number;
+            /** @description One per currency, the largest yearly cost first */
+            totals: components["schemas"]["LicenceTotal"][];
+        };
+        LicenceList: {
+            items: components["schemas"]["Licence"][];
+            summary: components["schemas"]["LicenceSummary"];
+        };
+        LicenceOverview: {
+            items: components["schemas"]["Licence"][];
+            summary: components["schemas"]["LicenceSummary"];
+            /** @description Every project the caller can browse that has the section on, whatever the filters */
+            projects: {
+                key: string;
+                name: string;
+            }[];
+        };
         Notification: {
             /** Format: int64 */
             id: number;
@@ -5322,6 +5686,8 @@ export interface components {
             title: string;
             body: string;
             issueKey?: string;
+            /** @description Where a notification that is not about an issue leads: a path in the app, e.g. a licence */
+            link?: string;
             actor?: components["schemas"]["User"];
             /** Format: date-time */
             readAt?: string;
@@ -6615,6 +6981,7 @@ export interface components {
         MetricJql: string;
         /** @description Window in days */
         MetricDays: number;
+        LicenceId: string;
         ReleaseId: string;
         CommentId: string;
         LinkId: string;
@@ -10894,6 +11261,263 @@ export interface operations {
                 };
                 content: {
                     "text/csv": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listProjectLicences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project key (or id) */
+                projectKey: components["parameters"]["ProjectKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Licences and their totals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicenceList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createLicence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project key (or id) */
+                projectKey: components["parameters"]["ProjectKey"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LicenceInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Licence"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listLicences: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated project keys; omit for every project */
+                projects?: string;
+                status?: components["schemas"]["LicenceStatus"];
+                model?: components["schemas"]["LicenceModel"];
+                /** @description Exact vendor name (case-insensitive) */
+                vendor?: string;
+                /** @description Licences this person holds a seat of */
+                holderId?: string;
+                /** @description Only licences whose renewal date is within this many days */
+                renewingWithin?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Licences, their totals and the projects that have the section on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicenceOverview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    exportLicences: {
+        parameters: {
+            query?: {
+                projects?: string;
+                status?: string;
+                model?: string;
+                vendor?: string;
+                holderId?: string;
+                renewingWithin?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `text/csv` attachment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getLicence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                licenceId: components["parameters"]["LicenceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Licence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Licence"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteLicence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                licenceId: components["parameters"]["LicenceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateLicence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                licenceId: components["parameters"]["LicenceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LicencePatch"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Licence"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    assignLicenceSeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                licenceId: components["parameters"]["LicenceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LicenceSeatInput"];
+            };
+        };
+        responses: {
+            /** @description The licence with its seat holders */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Licence"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeLicenceSeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                licenceId: components["parameters"]["LicenceId"];
+                seatId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revealLicenceKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                licenceId: components["parameters"]["LicenceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        key: string;
+                    };
                 };
             };
             default: components["responses"]["Problem"];
