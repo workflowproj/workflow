@@ -129,7 +129,7 @@ stays on.
 | Client | Type | Settings | Used by |
 |---|---|---|---|
 | `workflow` | confidential, standard flow only | secret `workflow-dev-client-secret`; PKCE S256 required; redirect URIs `http://wfm.localhost:8081/auth/keycloak/callback`, `http://localhost:8080/auth/keycloak/callback`; post-logout redirects to the same hosts; back-channel logout URL `http://wfm-web.wfm.svc.cluster.local/auth/keycloak/backchannel-logout` with *session required*; front-channel logout off; mapper `groups` (group membership, full path, in ID, access and userinfo tokens) | sign-in (`WFM_OIDC_KEYCLOAK_*`) |
-| `workflow-sync` | confidential, service account only | secret `workflow-sync-dev-secret`; service account roles `realm-management` `view-users`, `query-groups` | directory sync (`WFM_KEYCLOAK_*`) |
+| `workflow-sync` | confidential, service account only | secret `workflow-sync-dev-secret`; service account roles `realm-management` `view-users`, `query-groups`; default client scope `kc-admin-api` (the Admin API needs it from Keycloak 26.8.2) | directory sync (`WFM_KEYCLOAK_*`) |
 | `workflow-api` | confidential, no flows | none (it names the audience) | `WFM_OIDC_KEYCLOAK_API_AUDIENCE=workflow-api` |
 | `workflow-ci` | confidential, service account only | secret `workflow-ci-dev-secret`; audience mapper adding `workflow-api` to access tokens; tokens carry `azp` and `client_id` = `workflow-ci` | API tokens as the `ci-bot` service account (`WFM_OIDC_KEYCLOAK_API_CLIENTS=workflow-ci=ci-bot`) |
 | `workflow-cli` | public, password grant and device flow | audience mapper `workflow-api`, `groups` mapper; the password grant is for tests only | people's own API tokens |
@@ -152,7 +152,7 @@ opt-in integration test:
 docker run -d --name kc -p 127.0.0.1:8180:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin \
   -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
   -v $PWD/deploy/k3d/keycloak/realm-wfm.json:/opt/keycloak/data/import/realm-wfm.json:ro \
-  quay.io/keycloak/keycloak:26.4.7 start-dev --import-realm
+  quay.io/keycloak/keycloak:26.8.2-4 start-dev --import-realm
 WFM_TEST_KEYCLOAK_URL=http://127.0.0.1:8180 go test ./internal/integration -run TestKeycloakRealm
 ```
 

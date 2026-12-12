@@ -101,7 +101,7 @@ function DirectorySync({ status }: { status: Schemas["DirectorySyncStatus"] }) {
             </p>
             <p className="mt-1.5">
               <strong className="font-medium text-ink">Keycloak:</strong> set <code>WFM_KEYCLOAK_ENABLED=true</code>, <code>WFM_KEYCLOAK_URL</code>, <code>WFM_KEYCLOAK_REALM</code> and{" "}
-              <code>WFM_KEYCLOAK_CLIENT_ID</code> / <code>_SECRET</code> for a client whose service account has the realm-management roles <code>view-users</code> and <code>query-groups</code>; people
+              <code>WFM_KEYCLOAK_CLIENT_ID</code> / <code>_SECRET</code> for a client whose service account has the realm-management roles <code>view-users</code> and <code>query-groups</code> (plus the <code>kc-admin-api</code> default client scope from Keycloak 26.8.2); people
               sign in through the OIDC provider named by <code>WFM_KEYCLOAK_PROVIDER</code>.
             </p>
             <p className="mt-1.5">Then restart the server. Synced people and groups are read-only here and are deactivated when they are disabled or removed in the directory.</p>

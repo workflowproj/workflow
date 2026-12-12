@@ -74,7 +74,7 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
-      "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "basic", "email", "service_account"]
+      "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "basic", "email", "service_account", "kc-admin-api"]
     },
     {
       "clientId": "workflow-api",

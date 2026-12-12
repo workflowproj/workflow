@@ -155,7 +155,10 @@ through the Keycloak Admin REST API instead, with a service account of its own:
    accounts roles* on, every other flow off. Note its secret (Credentials tab).
 2. On its *Service accounts roles* tab, *Assign role* → filter by clients → `realm-management`
    → `view-users` and `query-groups` (read-only; `view-users` includes `query-users`).
-3. Configure:
+3. From Keycloak 26.8.2 the Admin API only accepts tokens issued for it: on the client's *Client
+   scopes* tab, *Add client scope* → `kc-admin-api` → *Default*. Without it every sync fails with
+   `HTTP 401`. Older Keycloak versions have no such scope and need nothing here.
+4. Configure:
 
 ```sh
 WFM_KEYCLOAK_ENABLED=true
