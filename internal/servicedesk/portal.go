@@ -18,6 +18,7 @@ import (
 	"github.com/workflowproj/workflow/internal/api"
 	"github.com/workflowproj/workflow/internal/apperr"
 	"github.com/workflowproj/workflow/internal/authz"
+	"github.com/workflowproj/workflow/internal/branding"
 	"github.com/workflowproj/workflow/internal/db/dbq"
 	"github.com/workflowproj/workflow/internal/tracker"
 )
@@ -165,7 +166,9 @@ func (s *Service) ListDesks(ctx context.Context, actor *authz.Actor) ([]api.Port
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, api.PortalDesk{ProjectKey: r.Project.Key, Name: r.ServiceDesk.PortalName, Description: r.ServiceDesk.PortalDescription, RequestTypeCount: int(n)})
+		pd := api.PortalDesk{ProjectKey: r.Project.Key, Name: r.ServiceDesk.PortalName, Description: r.ServiceDesk.PortalDescription, RequestTypeCount: int(n)}
+		_, pd.Color, pd.LogoUrl = deskLook(r.Project, r.ServiceDesk)
+		out = append(out, pd)
 	}
 	return out, nil
 }
@@ -185,6 +188,7 @@ func (s *Service) PortalDesk(ctx context.Context, actor *authz.Actor, ref string
 		return api.PortalDeskDetail{}, err
 	}
 	out := api.PortalDeskDetail{ProjectKey: p.Key, Name: d.PortalName, Description: d.PortalDescription, RequestTypes: []api.PortalRequestType{}}
+	out.Heading, out.Color, out.LogoUrl = deskLook(p, d)
 	for _, rt := range rts {
 		it, err := s.Q.GetIssueType(ctx, rt.IssueTypeID)
 		if err != nil {
@@ -672,4 +676,20 @@ func (s *Service) Decide(ctx context.Context, actor *authz.Actor, key string, d 
 		return api.PortalRequestDetail{}, err
 	}
 	return s.PortalRequest(ctx, actor, key)
+}
+
+// deskLook is how a desk's help centre looks: its banner heading, and its project's colour and
+// logo (nil where it has none).
+func deskLook(p dbq.Project, d dbq.ServiceDesk) (heading, color, logo *string) {
+	if d.PortalHeading != "" {
+		heading = &d.PortalHeading
+	}
+	if p.Color != "" {
+		color = &p.Color
+	}
+	if p.LogoID != nil {
+		l := branding.LogoPath(*p.LogoID)
+		logo = &l
+	}
+	return heading, color, logo
 }

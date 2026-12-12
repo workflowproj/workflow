@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useBrand } from "@/features/branding/api";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { LinkIcon } from "lucide-react";
@@ -22,6 +23,7 @@ export function ResetPasswordPage() {
 
 /** SetPassword lets the holder of an invitation or reset link choose a password. */
 function SetPassword({ token, expected }: { token: string; expected: "invite" | "reset" }) {
+  const brand = useBrand();
   const navigate = useNavigate();
   const [pw, setPw] = useState("");
   const link = useQuery({
@@ -68,7 +70,7 @@ function SetPassword({ token, expected }: { token: string; expected: "invite" | 
   }
   if (!link.data) {
     return (
-      <AuthShell title={expected === "invite" ? "Welcome to Workflow" : "Choose a new password"}>
+      <AuthShell title={expected === "invite" ? `Welcome to ${brand.productName}` : "Choose a new password"}>
         <PageSpinner />
       </AuthShell>
     );

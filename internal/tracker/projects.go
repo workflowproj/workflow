@@ -13,6 +13,7 @@ import (
 
 	"github.com/workflowproj/workflow/internal/apperr"
 	"github.com/workflowproj/workflow/internal/authz"
+	"github.com/workflowproj/workflow/internal/branding"
 	"github.com/workflowproj/workflow/internal/db"
 	"github.com/workflowproj/workflow/internal/db/dbq"
 	"github.com/workflowproj/workflow/internal/jobs"
@@ -283,6 +284,8 @@ type ProjectPatch struct {
 	Licences *bool
 	// RisksDecisions turns the Risks and decisions section on (installing what is missing) or off.
 	RisksDecisions *bool
+	// Color is the project's colour (#rrggbb); "" goes back to the default.
+	Color *string
 }
 
 func (s *Service) UpdateProject(ctx context.Context, actor *authz.Actor, ref string, in ProjectPatch) (dbq.Project, error) {
@@ -358,9 +361,53 @@ func (s *Service) UpdateProject(ctx context.Context, actor *authz.Actor, ref str
 		if err != nil {
 			return err
 		}
+		if in.Color != nil {
+			c, err := branding.CleanColor("color", *in.Color)
+			if err != nil {
+				return err
+			}
+			if c != out.Color {
+				if err := q.SetProjectColor(ctx, dbq.SetProjectColorParams{ID: out.ID, Color: c}); err != nil {
+					return err
+				}
+				out.Color = c
+				Audit(ctx, q, actor, "project.color", "project", p.ID.String(), &p.ID, map[string]any{"color": c})
+			}
+		}
 		return s.emit(ctx, tx, actor, out, nil, "project.updated", nil)
 	})
 	return out, err
+}
+
+// SetProjectLogo replaces a project's logo (project administrators); without data the project
+// goes back to its lettered tile. The image was checked by branding.ReadLogo.
+func (s *Service) SetProjectLogo(ctx context.Context, actor *authz.Actor, ref string, data []byte, contentType string) (dbq.Project, error) {
+	p, _, err := s.ProjectFor(ctx, actor, ref, authz.ProjectAdmin)
+	if err != nil {
+		return p, err
+	}
+	err = s.tx(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
+		var id *uuid.UUID
+		if data != nil {
+			created, err := q.CreateLogo(ctx, dbq.CreateLogoParams{Data: data, ContentType: contentType})
+			if err != nil {
+				return err
+			}
+			id = &created
+		}
+		if err := q.SetProjectLogo(ctx, dbq.SetProjectLogoParams{ID: p.ID, LogoID: id}); err != nil {
+			return err
+		}
+		if p.LogoID != nil {
+			if err := q.DeleteLogo(ctx, *p.LogoID); err != nil {
+				return err
+			}
+		}
+		p.LogoID = id
+		Audit(ctx, q, actor, "project.logo", "project", p.ID.String(), &p.ID, map[string]any{"removed": data == nil})
+		return s.emit(ctx, tx, actor, p, nil, "project.updated", nil)
+	})
+	return p, err
 }
 
 // DeleteProject deletes a project and everything in it (project administrators). An archived

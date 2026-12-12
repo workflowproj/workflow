@@ -3,6 +3,7 @@ package local
 import (
 	"context"
 	"fmt"
+	"github.com/workflowproj/workflow/internal/branding"
 	"strings"
 	"time"
 
@@ -23,6 +24,9 @@ import (
 type Portal struct {
 	Name string
 	URL  string
+	// Look is the desk's look (its project's logo and colour over the organisation's); the
+	// zero value is the organisation's.
+	Look branding.Brand
 }
 
 // InviteCustomer emails a customer a link to choose a password, inside the caller's transaction
@@ -137,7 +141,7 @@ func customerInviteEmail(to, name string, by *authz.Actor, portal Portal, link s
 			intro + fmt.Sprintf(" Choose a password to finish setting up your account; you'll sign in with %s.", to),
 			fmt.Sprintf("This link works once and expires on %s.", expires.UTC().Format("2 January 2006 at 15:04 MST")),
 		},
-		Action: "Choose a password", URL: link, Footer: ignoreFooter,
+		Action: "Choose a password", URL: link, Footer: ignoreFooter, Look: portal.Look,
 	}
 }
 
@@ -148,6 +152,6 @@ func existingAccountEmail(to, name string, portal Portal, publicURL string) emai
 			fmt.Sprintf("Hi %s,", name),
 			fmt.Sprintf("Someone (hopefully you) signed up to the %s help centre with this address, which already has an account. Sign in to raise requests; if you have forgotten your password, you can reset it from the sign-in page.", portal.Name),
 		},
-		Action: "Sign in", URL: portal.URL, Footer: "If you did not sign up, you can ignore this email. Forgot your password? " + publicURL + "/forgot-password",
+		Action: "Sign in", URL: portal.URL, Footer: "If you did not sign up, you can ignore this email. Forgot your password? " + publicURL + "/forgot-password", Look: portal.Look,
 	}
 }

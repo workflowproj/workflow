@@ -1,5 +1,5 @@
 import { Link, Outlet } from "@tanstack/react-router";
-import { FolderGit2, Hash, Import, KeyRound, Mail, Plug, ScrollText, ShieldCheck, TextCursorInput, UserRound, UsersRound, Webhook } from "lucide-react";
+import { FolderGit2, Hash, Import, KeyRound, Mail, Palette, Plug, ScrollText, ShieldCheck, TextCursorInput, UserRound, UsersRound, Webhook } from "lucide-react";
 import { useMe } from "@/api/queries";
 import { EmptyState } from "@/components/ui";
 
@@ -8,6 +8,7 @@ const sections = [
   { label: "Groups", to: "/admin/groups" as const, icon: UsersRound },
   { label: "Roles", to: "/admin/roles" as const, icon: ShieldCheck },
   { label: "Custom fields", to: "/admin/fields" as const, icon: TextCursorInput },
+  { label: "Branding", to: "/admin/branding" as const, icon: Palette },
   { label: "Sign-in & provisioning", to: "/admin/provisioning" as const, icon: KeyRound },
   { label: "GitHub & GitLab", to: "/admin/scm" as const, icon: FolderGit2 },
   { label: "Webhooks", to: "/admin/webhooks" as const, icon: Webhook },

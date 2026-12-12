@@ -309,6 +309,7 @@ const adminScmRoute = createRoute({ getParentRoute: () => adminRoute, path: "/sc
 const adminWebhooksRoute = createRoute({ getParentRoute: () => adminRoute, path: "/webhooks", component: lazyRouteComponent(() => import("@/pages/admin/WebhooksAdmin"), "WebhooksAdmin") });
 const adminAuditRoute = createRoute({ getParentRoute: () => adminRoute, path: "/audit", component: lazyRouteComponent(() => import("@/pages/admin/AuditAdmin"), "AuditAdmin") });
 const adminConnectedAppsRoute = createRoute({ getParentRoute: () => adminRoute, path: "/connected-apps", component: lazyRouteComponent(() => import("@/pages/admin/ConnectedAppsAdmin"), "ConnectedAppsAdmin") });
+const adminBrandingRoute = createRoute({ getParentRoute: () => adminRoute, path: "/branding", component: lazyRouteComponent(() => import("@/pages/admin/BrandingAdmin"), "BrandingAdmin") });
 const adminEmailRoute = createRoute({ getParentRoute: () => adminRoute, path: "/email", component: lazyRouteComponent(() => import("@/pages/admin/EmailAdmin"), "EmailAdmin") });
 const adminSlackRoute = createRoute({ getParentRoute: () => adminRoute, path: "/slack", component: lazyRouteComponent(() => import("@/pages/admin/SlackAdmin"), "SlackAdmin") });
 const adminImportRoute = createRoute({ getParentRoute: () => adminRoute, path: "/import", component: lazyRouteComponent(() => import("@/pages/admin/JiraImportAdmin"), "JiraImportAdmin") });
@@ -382,6 +383,7 @@ export const routeTree = rootRoute.addChildren([
       adminWebhooksRoute,
       adminAuditRoute,
       adminConnectedAppsRoute,
+      adminBrandingRoute,
       adminEmailRoute,
       adminSlackRoute,
       adminImportRoute,

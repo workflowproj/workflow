@@ -898,7 +898,7 @@ func (q *Queries) RecentLinkNotificationExists(ctx context.Context, arg RecentLi
 }
 
 const setProjectLicences = `-- name: SetProjectLicences :one
-UPDATE projects SET licences = $1, updated_at = now() WHERE id = $2 RETURNING id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by, licences
+UPDATE projects SET licences = $1, updated_at = now() WHERE id = $2 RETURNING id, key, name, description, lead_id, template, open_role_id, issue_counter, archived_at, created_at, updated_at, risks_decisions, archived_by, licences, color, logo_id
 `
 
 type SetProjectLicencesParams struct {
@@ -924,6 +924,8 @@ func (q *Queries) SetProjectLicences(ctx context.Context, arg SetProjectLicences
 		&i.RisksDecisions,
 		&i.ArchivedBy,
 		&i.Licences,
+		&i.Color,
+		&i.LogoID,
 	)
 	return i, err
 }

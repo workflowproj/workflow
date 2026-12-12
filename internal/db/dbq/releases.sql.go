@@ -52,7 +52,7 @@ func (q *Queries) CountPublishedReleaseNotes(ctx context.Context, deskProjectID 
 
 const deskReleaseProjects = `-- name: DeskReleaseProjects :many
 
-SELECT p.id, p.key, p.name, p.description, p.lead_id, p.template, p.open_role_id, p.issue_counter, p.archived_at, p.created_at, p.updated_at, p.risks_decisions, p.archived_by, p.licences FROM service_desk_release_projects s JOIN projects p ON p.id = s.project_id
+SELECT p.id, p.key, p.name, p.description, p.lead_id, p.template, p.open_role_id, p.issue_counter, p.archived_at, p.created_at, p.updated_at, p.risks_decisions, p.archived_by, p.licences, p.color, p.logo_id FROM service_desk_release_projects s JOIN projects p ON p.id = s.project_id
 WHERE s.desk_project_id = $1
 ORDER BY lower(p.name)
 `
@@ -83,6 +83,8 @@ func (q *Queries) DeskReleaseProjects(ctx context.Context, deskProjectID uuid.UU
 			&i.RisksDecisions,
 			&i.ArchivedBy,
 			&i.Licences,
+			&i.Color,
+			&i.LogoID,
 		); err != nil {
 			return nil, err
 		}

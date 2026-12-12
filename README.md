@@ -137,6 +137,7 @@ The reference pages live in [`docs/`](docs/) and are published at
 | [Timelines](docs/timeline.md) | Project, programme and saved timelines: dates, dependencies and sharing |
 | [Search](docs/search.md) | The query language |
 | [Risks and decisions](docs/risks-decisions.md) | The risk register, the decision log, scoring and their links |
+| [Branding](docs/branding.md) | Your name, logo and colour on the site, sign-in pages and emails; a logo and colour per project and help centre |
 | [Software licences](docs/licences.md) | The licence register: seats, costs per currency, keys, renewal reminders |
 | [Metrics and dashboards](docs/metrics.md) | Issue timing, sprint reports, flow metrics, dashboards |
 | [Time tracking](docs/time-tracking.md) | Estimates, logging work, the hours burndown and the timesheet |

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { BrandScope } from "@/features/branding/Brand";
+import { useBrand } from "@/features/branding/api";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, LifeBuoy } from "lucide-react";
@@ -19,6 +21,7 @@ export function PortalSignupPage() {
     retry: false,
   });
   const providers = useQuery(providersQuery);
+  const brand = useBrand();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const signup = useMutation({
@@ -28,10 +31,15 @@ export function PortalSignupPage() {
   return (
     <div className="flex min-h-full items-start justify-center bg-canvas px-4 py-12 sm:py-20">
       <main className="w-full max-w-md">
+        <BrandScope color={info.data?.color}>
         <div className="mb-6 flex items-center gap-2 font-semibold">
-          <span className="flex size-7 items-center justify-center rounded-md bg-accent text-accent-ink">
-            <LifeBuoy aria-hidden className="size-4" />
-          </span>
+          {(info.data?.logoUrl ?? brand.logoUrl) ? (
+            <img alt="" src={info.data?.logoUrl ?? brand.logoUrl} className="h-7 w-auto max-w-28 object-contain" />
+          ) : (
+            <span className="flex size-7 items-center justify-center rounded-md bg-accent text-accent-ink">
+              <LifeBuoy aria-hidden className="size-4" />
+            </span>
+          )}
           Help centre
           <span className="ml-auto">
             <ThemeMenu />
@@ -92,6 +100,7 @@ export function PortalSignupPage() {
             Sign in
           </Link>
         </p>
+        </BrandScope>
       </main>
     </div>
   );

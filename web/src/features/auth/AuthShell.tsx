@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FolderKanban } from "lucide-react";
+import { BrandMark } from "@/features/branding/Brand";
 import { ThemeMenu } from "@/layout/ThemeMenu";
 
 /** AuthShell is the centred card of the signed-out pages (sign in, invitation, reset). */
@@ -11,9 +11,7 @@ export function AuthShell({ title, subtitle, children, below }: { title: ReactNo
       </div>
       <div className="w-full max-w-sm py-10">
         <div className="mb-6 flex flex-col items-center gap-3 text-center">
-          <span className="flex size-11 items-center justify-center rounded-xl bg-accent text-accent-ink shadow-sm">
-            <FolderKanban className="size-6" />
-          </span>
+          <BrandMark size={44} className="rounded-xl shadow-sm" />
           <div>
             <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
             {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}

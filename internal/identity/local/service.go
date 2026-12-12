@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/workflowproj/workflow/internal/branding"
 	"log/slog"
 	"net"
 	"net/http"
@@ -59,6 +60,8 @@ type Service struct {
 	Box  *secure.Box
 	Jobs jobs.Enqueuer
 	Log  *slog.Logger
+	// Branding is the organisation's look (nil: the default).
+	Branding *branding.Resolver
 	// Params are the argon2id parameters for new hashes; older hashes are upgraded at sign-in.
 	Params Params
 
@@ -215,6 +218,9 @@ func (s *Service) audit(ctx context.Context, q *dbq.Queries, actor *authz.Actor,
 }
 
 func (s *Service) email(ctx context.Context, tx pgx.Tx, e email) error {
+	if e.Look.Name == "" {
+		e.Look = s.Branding.App(ctx)
+	}
 	return mail.Queue(ctx, s.Jobs, tx, e.message())
 }
 

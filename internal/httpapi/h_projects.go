@@ -143,7 +143,7 @@ func (s *Server) UpdateProject(ctx context.Context, req api.UpdateProjectRequest
 		return nil, err
 	}
 	b := req.Body
-	patch := tracker.ProjectPatch{Key: b.Key, Name: b.Name, Description: b.Description, RisksDecisions: b.RisksDecisions, Licences: b.Licences}
+	patch := tracker.ProjectPatch{Key: b.Key, Name: b.Name, Description: b.Description, RisksDecisions: b.RisksDecisions, Licences: b.Licences, Color: b.Color}
 	if b.LeadId.IsSpecified() {
 		var lead *uuid.UUID
 		if !b.LeadId.IsNull() {

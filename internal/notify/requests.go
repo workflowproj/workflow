@@ -3,6 +3,7 @@ package notify
 import (
 	"context"
 	"fmt"
+	"github.com/workflowproj/workflow/internal/branding"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -31,6 +32,8 @@ type RequestUpdate struct {
 	// ReplyTo is the desk's email address, when it receives email: the email can be answered,
 	// and the answer is added to the request.
 	ReplyTo string
+	// Look is the desk's look (its project's logo and colour); nil is the organisation's.
+	Look *branding.Brand
 }
 
 // PortalManageURL is where portal users change their email notifications.
@@ -56,6 +59,7 @@ func (s *Service) SendRequestUpdate(ctx context.Context, tx pgx.Tx, q *dbq.Queri
 	}
 	e := Email{
 		Brand:     s.Brand(),
+		Look:      u.Look,
 		Subject:   fmt.Sprintf("[%s] %s", u.Key, u.Summary),
 		Preheader: u.Headline,
 		Headline:  u.Headline,

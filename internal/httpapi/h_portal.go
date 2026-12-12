@@ -19,7 +19,7 @@ import (
 // customerPaths are the API routes customers may call: the portal, their account and sign-in.
 // Everything else is the agent API, refused even where it would find nothing for them.
 var customerPaths = []string{
-	"/api/v1/portal/", "/api/v1/auth/",
+	"/api/v1/portal/", "/api/v1/auth/", "/api/v1/branding", "/api/v1/logos/",
 	"/api/v1/me/email-notifications", "/api/v1/me/security", "/api/v1/me/password", "/api/v1/me/totp/",
 }
 

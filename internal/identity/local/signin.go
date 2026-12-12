@@ -296,7 +296,7 @@ func (s *Service) setPassword(ctx context.Context, u dbq.User, password, keep, i
 			return err
 		}
 		s.audit(ctx, q, userActor(u), action, &u, ip, data)
-		return s.securityEmail(ctx, tx, u, "Your password was changed", "The password of your Workflow account was changed", ip)
+		return s.securityEmail(ctx, tx, u, "Your password was changed", "The password of your {product} account was changed", ip)
 	})
 	return cred, err
 }
@@ -341,7 +341,7 @@ func (s *Service) confirmTOTP(ctx context.Context, acc account, code, ip string)
 			return err
 		}
 		s.audit(ctx, q, userActor(acc.user), "user.totp_enabled", &acc.user, ip, nil)
-		return s.securityEmail(ctx, tx, acc.user, "Two-factor authentication turned on", "Two-factor authentication was turned on for your Workflow account", ip)
+		return s.securityEmail(ctx, tx, acc.user, "Two-factor authentication turned on", "Two-factor authentication was turned on for your {product} account", ip)
 	})
 	return codes, err
 }

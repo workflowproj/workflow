@@ -300,6 +300,7 @@ function PortalForm({ desk }: { desk: ServiceDesk }) {
   const toast = useToast();
   const [name, setName] = useState(desk.portalName);
   const [description, setDescription] = useState(desk.portalDescription);
+  const [heading, setHeading] = useState(desk.portalHeading);
   const [access, setAccess] = useState(desk.portalAccess);
   const [selfSignup, setSelfSignup] = useState(desk.selfSignup);
   const [term, setTerm] = useState(desk.requesterTerm);
@@ -309,7 +310,7 @@ function PortalForm({ desk }: { desk: ServiceDesk }) {
       unwrap(
         api.PATCH("/projects/{projectKey}/service-desk", {
           params: { path: { projectKey: desk.projectKey } },
-          body: { portalName: name.trim(), portalDescription: description.trim(), portalAccess: access, selfSignup, requesterTerm: term },
+          body: { portalName: name.trim(), portalHeading: heading.trim(), portalDescription: description.trim(), portalAccess: access, selfSignup, requesterTerm: term },
         }),
       ),
     onSuccess: (d) => {
@@ -319,7 +320,7 @@ function PortalForm({ desk }: { desk: ServiceDesk }) {
     },
   });
   const errs = save.error instanceof ApiError ? save.error.fieldErrors() : {};
-  const dirty = name !== desk.portalName || description !== desk.portalDescription || access !== desk.portalAccess || selfSignup !== desk.selfSignup || term !== desk.requesterTerm;
+  const dirty = name !== desk.portalName || heading !== desk.portalHeading || description !== desk.portalDescription || access !== desk.portalAccess || selfSignup !== desk.selfSignup || term !== desk.requesterTerm;
   const signupUrl = new URL(`/portal/signup/${desk.projectKey}`, desk.portalUrl).toString();
   const emailDelivery = useQuery(providersQuery).data?.emailDelivery;
   return (
@@ -349,6 +350,13 @@ function PortalForm({ desk }: { desk: ServiceDesk }) {
           <div className="flex flex-col gap-4 p-4">
             <Field label="Name" required error={errs.portalName}>
               {(id) => <Input id={id} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} required />}
+            </Field>
+            <Field
+              label="Banner heading"
+              hint="A welcome across the top of this desk's help centre page, in the project's colour with its logo (Project settings → General → Appearance). Leave empty to show the name."
+              error={errs.portalHeading}
+            >
+              {(id) => <Input id={id} value={heading} maxLength={120} placeholder="How can the People team help?" onChange={(e) => setHeading(e.target.value)} />}
             </Field>
             <Field label="Description" hint="Shown under the name on the help centre's front page." error={errs.portalDescription}>
               {(id) => <Textarea id={id} rows={3} value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} />}

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DEFAULT_PRODUCT_NAME, useBrand } from "@/features/branding/api";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
@@ -36,6 +37,7 @@ function storedMethod(): Method | null {
 }
 
 export function LoginPage() {
+  const brand = useBrand();
   const { error, returnTo, notice, email } = route.useSearch();
   const { data, isLoading } = useQuery(providersQuery);
   const [chosen, setChosen] = useState<Method | null>(storedMethod);
@@ -54,7 +56,11 @@ export function LoginPage() {
   };
 
   return (
-    <AuthShell title="Sign in to Workflow" subtitle="Plan, track and ship software together.">
+    <AuthShell
+      title={`Sign in to ${brand.productName}`}
+      subtitle={brand.productName === DEFAULT_PRODUCT_NAME ? "Plan, track and ship software together." : undefined}
+      below={brand.loginMessage ? <p className="whitespace-pre-line">{brand.loginMessage}</p> : undefined}
+    >
       {error && <p className="mb-4 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{loginErrors[error] ?? "Sign-in failed."}</p>}
       {notice === "password_set" && (
         <Callout className="mb-4" title="Your password is set">

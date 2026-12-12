@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BrandScope } from "@/features/branding/Brand";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Send, ShieldCheck } from "lucide-react";
@@ -96,7 +97,7 @@ export function PortalCreatePage() {
   const fieldErrorsShown = Object.keys(serverErrors).some((k) => k.startsWith("values."));
 
   return (
-    <div className="max-w-2xl">
+    <BrandScope color={desk.color} className="max-w-2xl">
       <Crumbs items={[{ label: "Help centre", to: "/portal" }, { label: desk.name, to: "/portal/$projectKey", params: { projectKey: desk.projectKey } }, { label: type.name }]} />
       <div className="flex items-start gap-3">
         <RequestTypeIcon icon={type.icon} size="lg" />
@@ -128,7 +129,7 @@ export function PortalCreatePage() {
           </Link>
         </div>
       </form>
-    </div>
+    </BrandScope>
   );
 }
 

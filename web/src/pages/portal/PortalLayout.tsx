@@ -1,4 +1,6 @@
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
+import { BrandMark } from "@/features/branding/Brand";
+import { useBrand } from "@/features/branding/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, LifeBuoy, LogOut, UserRound } from "lucide-react";
 import { api, unwrap } from "@/api/client";
@@ -14,6 +16,7 @@ import { portalApprovalsQuery } from "@/features/servicedesk/api";
  * to raise and follow their own requests.
  */
 export function PortalLayout() {
+  const brand = useBrand();
   const { data: me } = useMe();
   const { data: approvals = [] } = useQuery(portalApprovalsQuery);
   const nav = "rounded-md px-2.5 py-1.5 text-sm text-muted hover:bg-surface-2 hover:text-ink";
@@ -29,9 +32,13 @@ export function PortalLayout() {
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4 sm:px-6">
           <Link to="/portal" className="flex items-center gap-2 font-semibold tracking-tight">
-            <span className="flex size-7 items-center justify-center rounded-md bg-accent text-accent-ink">
-              <LifeBuoy aria-hidden className="size-4" />
-            </span>
+            {brand.logoUrl ? (
+              <BrandMark size={28} />
+            ) : (
+              <span className="flex size-7 items-center justify-center rounded-md bg-accent text-accent-ink">
+                <LifeBuoy aria-hidden className="size-4" />
+              </span>
+            )}
             <span>Help centre</span>
           </Link>
           <nav aria-label="Help centre" className="ml-2 hidden items-center gap-1 sm:flex">
@@ -78,6 +85,7 @@ export function PortalLayout() {
 }
 
 function AccountMenu() {
+  const brand = useBrand();
   const { data: me } = useMe();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -111,7 +119,7 @@ function AccountMenu() {
             </MenuItem>
             {me.orgRole !== "customer" && (
               <MenuItem icon={<ArrowLeftRight className="size-4" />} onClick={() => (close(), navigate({ to: "/projects" }))}>
-                Back to Workflow
+                Back to {brand.productName}
               </MenuItem>
             )}
             <MenuItem icon={<LogOut className="size-4" />} onClick={() => logout.mutate()}>
