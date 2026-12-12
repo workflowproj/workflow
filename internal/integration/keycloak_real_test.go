@@ -19,7 +19,7 @@ import (
 //	docker run -d --name kc -p 127.0.0.1:8180:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin \
 //	  -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
 //	  -v $PWD/deploy/k3d/keycloak/realm-wfm.json:/opt/keycloak/data/import/realm-wfm.json:ro \
-//	  quay.io/keycloak/keycloak:26.4.7 start-dev --import-realm
+//	  quay.io/keycloak/keycloak:26.8.2-4 start-dev --import-realm
 //	WFM_TEST_KEYCLOAK_URL=http://127.0.0.1:8180 go test ./internal/integration -run TestKeycloakRealm
 //
 // It disables and re-enables bob through the Admin API (master realm admin/admin, or
@@ -103,15 +103,18 @@ func TestKeycloakRealm(t *testing.T) {
 		t.Fatalf("erin = %+v, want deleted", erin)
 	}
 
-	// A client without the realm-management roles (workflow-ci only calls Workflow's API).
+	// A client without the realm-management roles (workflow-ci only calls Workflow's API). From
+	// Keycloak 26.8.2 it is turned away earlier, for lacking the kc-admin-api client scope.
 	sync := e.keycloakSyncer()
 	cfg := sync.Cfg
 	cfg.ClientID, cfg.ClientSecret = "workflow-ci", "workflow-ci-dev-secret"
 	sync.Client = directory.NewKeycloakClient(cfg)
 	run = syncNow(admin)
 	msg, _ := run["error"].(string)
-	t.Logf("without realm-management roles: %s", msg)
-	if str(run, "status") != "failed" || !strings.Contains(msg, "HTTP 403") || !strings.Contains(msg, "view-users and query-groups") {
+	t.Logf("without admin access: %s", msg)
+	noRoles := strings.Contains(msg, "HTTP 403") && strings.Contains(msg, "view-users and query-groups")
+	noScope := strings.Contains(msg, "HTTP 401") && strings.Contains(msg, "kc-admin-api")
+	if str(run, "status") != "failed" || (!noRoles && !noScope) {
 		t.Fatalf("run = %v", run)
 	}
 }

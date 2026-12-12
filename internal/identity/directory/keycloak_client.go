@@ -201,7 +201,7 @@ func (c *KeycloakClient) get(ctx context.Context, path string, params url.Values
 			if attempt == 0 {
 				continue
 			}
-			return fmt.Errorf("keycloak %s: HTTP 401: Keycloak does not accept the sync client's token", path)
+			return fmt.Errorf("keycloak %s: HTTP 401: Keycloak does not accept the sync client's token (from Keycloak 26.8.2 the Admin API needs the kc-admin-api client scope: Clients → %s → Client scopes → Add client scope → kc-admin-api, as Default)", path, c.ClientID)
 		case http.StatusForbidden:
 			return fmt.Errorf("keycloak %s: HTTP 403: the service account of client %q needs the realm-management roles view-users and query-groups (Clients → %s → Service accounts roles → Assign role → realm-management)", path, c.ClientID, c.ClientID)
 		case http.StatusNotFound:

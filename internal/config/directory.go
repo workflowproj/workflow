@@ -17,7 +17,8 @@ type Keycloak struct {
 	URL   string
 	Realm string
 	// ClientID and ClientSecret are a confidential client with service accounts enabled and the
-	// realm-management roles view-users and query-groups.
+	// realm-management roles view-users and query-groups (and, from Keycloak 26.8.2, the
+	// kc-admin-api default client scope).
 	ClientID     string
 	ClientSecret string
 	// Provider is the id of the WFM_OIDC_PROVIDERS entry that signs people in against this realm.

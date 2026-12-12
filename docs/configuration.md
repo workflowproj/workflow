@@ -73,7 +73,7 @@ See [identity.md](identity.md).
 | `WFM_KEYCLOAK_ENABLED` | `false` | Keycloak directory sync ([identity.md](identity.md#keycloak-directory-sync)); not together with Google's |
 | `WFM_KEYCLOAK_URL` | — | Keycloak's base URL, e.g. `https://sso.example.com` (may be a private, in-cluster address) |
 | `WFM_KEYCLOAK_REALM` | — | the realm to sync |
-| `WFM_KEYCLOAK_CLIENT_ID`, `WFM_KEYCLOAK_CLIENT_SECRET` | — | a confidential client whose service account has the `realm-management` roles `view-users` and `query-groups` |
+| `WFM_KEYCLOAK_CLIENT_ID`, `WFM_KEYCLOAK_CLIENT_SECRET` | — | a confidential client whose service account has the `realm-management` roles `view-users` and `query-groups` (and, from Keycloak 26.8.2, the `kc-admin-api` default client scope) |
 | `WFM_KEYCLOAK_PROVIDER` | `keycloak` | the `WFM_OIDC_PROVIDERS` id people sign in with; their Keycloak user id is the subject there |
 | `WFM_KEYCLOAK_SYNC_GROUP` | — (everyone) | access group path, e.g. `/workflow-users`; its subgroups' members count too |
 | `WFM_KEYCLOAK_SYNC_GROUPS` | `true` | mirror groups (named by path) and their direct members |
