@@ -4,17 +4,17 @@ import {
   BackgroundVariant,
   ConnectionLineType,
   Controls,
+  NodeChangeset,
   Panel,
   ReactFlow,
   ReactFlowProvider,
-  applyNodeChanges,
   useReactFlow,
   type Connection,
   type Edge,
-  type EdgeChange,
   type FinalConnectionState,
   type Node,
-  type NodeChange,
+  type OnEdgesChange,
+  type OnNodesChange,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import "./editor.css";
@@ -93,15 +93,13 @@ function CanvasInner({ doc, selection, onSelect, apply, statusErrors, transition
 
   const persist = useCallback((id: string, position: { x: number; y: number }) => apply?.((d) => setPosition(d, id, position), { key: `move:${id}` }), [apply]);
 
-  const onNodesChange = useCallback(
-    (changes: NodeChange<Node<StatusNodeData>>[]) => {
-      setNodes((ns) =>
-        applyNodeChanges(
-          changes.filter((c) => c.type !== "remove" && c.type !== "select"),
-          ns,
-        ),
-      );
-      for (const c of changes) {
+  const onNodesChange = useCallback<OnNodesChange<Node<StatusNodeData>>>(
+    (changes) => {
+      // Selection and removal belong to the document, so only the rest is applied to the nodes.
+      const list = changes.toArray();
+      const local = new NodeChangeset<Node<StatusNodeData>>(list.filter((c) => c.type !== "remove" && c.type !== "select"));
+      if (!local.isEmpty()) setNodes((ns) => local.applyTo(ns));
+      for (const c of list) {
         if (c.type === "select" && c.selected) onSelect({ kind: "status", name: c.id });
         // Keyboard moves arrive without `dragging`; mouse drags are saved on drag stop.
         if (c.type === "position" && c.position && c.dragging === undefined) persist(c.id, c.position);
@@ -110,8 +108,8 @@ function CanvasInner({ doc, selection, onSelect, apply, statusErrors, transition
     [onSelect, persist],
   );
 
-  const onEdgesChange = useCallback(
-    (changes: EdgeChange<Edge<TransitionEdgeData>>[]) => {
+  const onEdgesChange = useCallback<OnEdgesChange<Edge<TransitionEdgeData>>>(
+    (changes) => {
       for (const c of changes) {
         if (c.type === "select" && c.selected) {
           const ref = parseEdgeId(c.id);
