@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/workflowproj/workflow/compare/v0.8.0...v0.9.0) (2026-12-13)
+
+
+### Features
+
+* **service-desk:** add people for single sign-on without a password invitation ([#88](https://github.com/workflowproj/workflow/issues/88)) ([1a899c0](https://github.com/workflowproj/workflow/commit/1a899c0331afc3a6dce24ef711ebba22d12feed5))
+
 ## [0.8.0](https://github.com/workflowproj/workflow/compare/v0.7.0...v0.8.0) (2026-12-12)
 
 
