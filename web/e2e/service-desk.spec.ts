@@ -77,12 +77,31 @@ test("service desk: customer request, public reply and internal note, approval a
   await page.getByRole("link", { name: "Customers" }).click();
   await page.getByRole("button", { name: "Add customer" }).first().click();
   const add = page.getByRole("dialog", { name: "Add customer" });
-  await add.getByLabel("Email").fill(customerEmail);
+  await add.getByRole("textbox", { name: "Email" }).fill(customerEmail);
   await add.getByLabel("Name").fill(customerName);
+  // Where single sign-on is set up, new people use it unless the agent asks for an invitation.
+  const signInWith: { localLogin: boolean; providers: unknown[] } = await (await page.request.get("/api/v1/auth/providers")).json();
+  const sso = signInWith.providers.length > 0;
+  if (sso && signInWith.localLogin) await add.getByRole("radio", { name: "Email an invitation to choose a password" }).check();
   await add.getByRole("button", { name: "Add customer" }).click();
   // The development server has no SMTP server: the agent is told the invitation was not emailed.
   await expect(page.getByText(`Added ${customerName}, but their invitation was not emailed`, { exact: false })).toBeVisible();
   await expect(page.getByRole("row", { name: new RegExp(customerName) }).getByText("Invited")).toBeVisible();
+  if (sso) {
+    // By default someone new is told to sign in with single sign-on: no invitation, no password.
+    const ssoName = `Sam Single ${run}`;
+    const ssoEmail = `e2e-sso-${run.toLowerCase()}@example.com`;
+    await page.getByRole("button", { name: "Add customer" }).first().click();
+    await expect(add.getByRole("radio", { name: "They'll use single sign-on" })).toBeChecked();
+    await add.getByRole("textbox", { name: "Email" }).fill(ssoEmail);
+    await add.getByLabel("Name").fill(ssoName);
+    await add.getByRole("button", { name: "Add customer" }).click();
+    await expect(page.getByText(`sign in to the help centre with single sign-on as ${ssoEmail}`, { exact: false })).toBeVisible();
+    const row = page.getByRole("row", { name: new RegExp(ssoName) });
+    await expect(row).toBeVisible();
+    await expect(row.getByText("Invited")).toHaveCount(0);
+    expect((await mailTexts(page.request, ssoEmail)).includes("token=")).toBe(false);
+  }
   // The project list opens the desk on its queues, like the sidebar.
   await page.goto("/projects");
   await expect(page.getByRole("table").getByRole("link", { name: deskName })).toHaveAttribute("href", `/projects/${key}/queues`);
