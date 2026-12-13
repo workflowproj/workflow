@@ -21,8 +21,13 @@ export function resetSent(name: string, email: string, emailed: boolean): string
 }
 
 /** customerAdded is the outcome of adding someone to a help desk's customers. */
-export function customerAdded(added: { customer: { user: { displayName: string; email: string } }; invited: boolean; emailed: boolean }): string {
+export function customerAdded(added: { customer: { user: { displayName: string; email: string } }; invited: boolean; notified?: boolean; emailed: boolean }): string {
   const { displayName, email } = added.customer.user;
+  if (added.notified) {
+    return added.emailed
+      ? `Added ${displayName}. They were emailed where to sign in with single sign-on`
+      : `Added ${displayName}, but they were not emailed: ${NO_EMAIL}. Tell them to sign in to the help centre with single sign-on as ${email}.`;
+  }
   if (!added.invited) return `${displayName} can now raise requests`;
   if (added.emailed) return `Invitation sent to ${email}`;
   return `Added ${displayName}, but their invitation was not emailed: ${NO_EMAIL}. Ask an administrator to set up email, or to give them a temporary password (Administration → Users).`;

@@ -6965,11 +6965,18 @@ export interface components {
         ServiceCustomerInput: {
             email: string;
             displayName?: string;
+            /**
+             * @description How someone without an account will sign in. `sso`: single sign-on, matched by their verified email at their first sign-in; they are emailed where to sign in, with no password to choose. `invitation`: an emailed link to choose a password. Left out, it is `sso` when a single sign-on provider is configured and `invitation` otherwise. Ignored for people who already have an account.
+             * @enum {string}
+             */
+            signIn?: "invitation" | "sso";
         };
         ServiceCustomerAdded: {
             customer: components["schemas"]["ServiceCustomer"];
             /** @description A new customer account was created with an invitation to choose a password */
             invited: boolean;
+            /** @description A new customer account was created for single sign-on and told by email where to sign in */
+            notified: boolean;
             emailed: components["schemas"]["Emailed"];
         };
         Queue: {

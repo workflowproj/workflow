@@ -16,6 +16,8 @@ describe("invitation messages", () => {
     const user = { displayName: "Carol", email: "carol@customer.test" };
     expect(customerAdded({ customer: { user }, invited: true, emailed: true })).toBe("Invitation sent to carol@customer.test");
     expect(customerAdded({ customer: { user }, invited: false, emailed: false })).toBe("Carol can now raise requests");
+    expect(customerAdded({ customer: { user }, invited: false, notified: true, emailed: true })).toBe("Added Carol. They were emailed where to sign in with single sign-on");
+    expect(customerAdded({ customer: { user }, invited: false, notified: true, emailed: false })).toContain("sign in to the help centre with single sign-on as carol@customer.test");
     const kept = customerAdded({ customer: { user }, invited: true, emailed: false });
     expect(kept).toMatch(/^Added Carol, but their invitation was not emailed/);
     expect(kept).toContain("administrator");

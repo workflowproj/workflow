@@ -47,9 +47,11 @@ func (s *Service) ListCustomers(ctx context.Context, actor *authz.Actor, ref, q 
 }
 
 // AddCustomer puts someone on a desk's customer list by email. Someone new gets a customer
-// account and, with local accounts on, an email invitation to choose a password (otherwise they
-// sign in with single sign-on, matched by their email); Emailed says whether that invitation
-// can reach them (there is an SMTP server). An existing account is added as it is.
+// account. Where there is a single sign-on provider they are told by email where to sign in and
+// are matched by their verified email when they do; otherwise, or when the caller asks for it,
+// they get an email invitation to choose a password (with local accounts on). Emailed says
+// whether that email can reach them (there is an SMTP server). An existing account is added as
+// it is.
 func (s *Service) AddCustomer(ctx context.Context, actor *authz.Actor, ref string, in api.ServiceCustomerInput, ip string) (api.ServiceCustomerAdded, error) {
 	p, d, _, err := s.desk(ctx, actor, ref, authz.CustomerManage)
 	if err != nil {
@@ -64,6 +66,23 @@ func (s *Service) AddCustomer(ctx context.Context, actor *authz.Actor, ref strin
 	if name == "" {
 		name = email[:at]
 	}
+	// How a new account signs in: single sign-on where there is a provider, unless asked otherwise.
+	sso := len(s.Cfg.OIDCProviders) > 0
+	if in.SignIn != nil {
+		switch *in.SignIn {
+		case api.ServiceCustomerInputSignInSso:
+			if !sso {
+				return api.ServiceCustomerAdded{}, apperr.Invalid("signIn", "no single sign-on provider is configured")
+			}
+		case api.ServiceCustomerInputSignInInvitation:
+			if !s.Cfg.Local.Enabled {
+				return api.ServiceCustomerAdded{}, apperr.Invalid("signIn", "password accounts are turned off, so there is no invitation to send")
+			}
+			sso = false
+		default:
+			return api.ServiceCustomerAdded{}, apperr.Invalid("signIn", "must be invitation or sso")
+		}
+	}
 	var out api.ServiceCustomerAdded
 	err = s.tx(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
 		u, err := q.GetUserByEmail(ctx, email)
@@ -75,8 +94,19 @@ func (s *Service) AddCustomer(ctx context.Context, actor *authz.Actor, ref strin
 				return err
 			}
 			tracker.Audit(ctx, q, actor, "user.create", "user", u.ID.String(), &p.ID, map[string]any{"email": email, "orgRole": authz.OrgCustomer, "serviceDesk": p.Key})
-			if s.Cfg.Local.Enabled {
-				if err := s.Local.InviteCustomer(ctx, tx, q, actor, u, local.Portal{Name: d.PortalName, URL: s.PortalURL(p), Look: s.Notify.ProjectLook(ctx, p)}, ip); err != nil {
+			portal := local.Portal{Name: d.PortalName, URL: s.PortalURL(p), Look: s.Notify.ProjectLook(ctx, p)}
+			if sso {
+				names := make([]string, 0, len(s.Cfg.OIDCProviders))
+				for _, pr := range s.Cfg.OIDCProviders {
+					names = append(names, pr.DisplayName)
+				}
+				if err := s.Local.WelcomeCustomer(ctx, tx, actor, u, portal, names); err != nil {
+					return err
+				}
+				out.Notified = true
+				out.Emailed = s.Cfg.SMTP.Delivers()
+			} else if s.Cfg.Local.Enabled {
+				if err := s.Local.InviteCustomer(ctx, tx, q, actor, u, portal, ip); err != nil {
 					return err
 				}
 				out.Invited = true
@@ -90,7 +120,7 @@ func (s *Service) AddCustomer(ctx context.Context, actor *authz.Actor, ref strin
 		if err := q.AddServiceCustomer(ctx, dbq.AddServiceCustomerParams{ProjectID: p.ID, UserID: u.ID, AddedBy: actor.UserID()}); err != nil {
 			return err
 		}
-		tracker.Audit(ctx, q, actor, "service_desk.customer_add", "user", u.ID.String(), &p.ID, map[string]any{"email": email, "invited": out.Invited, "emailed": out.Emailed})
+		tracker.Audit(ctx, q, actor, "service_desk.customer_add", "user", u.ID.String(), &p.ID, map[string]any{"email": email, "invited": out.Invited, "notified": out.Notified, "emailed": out.Emailed})
 		out.Customer = s.customerView(ctx, q, u)
 		out.Customer.AddedAt = s.Now()
 		return nil

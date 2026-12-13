@@ -36,6 +36,9 @@ check uses the email's domain, and the provider must assert `email_verified`.
 A person is matched to an existing account by provider subject, then (Google) Google id, then
 verified email. Deactivated and deleted accounts cannot sign in.
 
+That is also how people added to a service desk by email arrive: see
+[Employees and single sign-on](service-desk.md#employees-and-single-sign-on).
+
 ### Groups from the sign-in token
 
 With `WFM_OIDC_<ID>_GROUPS_CLAIM` set, each sign-in reads groups from the ID token and makes them

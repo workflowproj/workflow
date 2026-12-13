@@ -54,6 +54,13 @@ func (s *Service) InviteCustomer(ctx context.Context, tx pgx.Tx, q *dbq.Queries,
 	return s.email(ctx, tx, customerInviteEmail(u.Email, u.DisplayName, by, portal, link, expires))
 }
 
+// WelcomeCustomer tells someone added to a help centre that they can sign in there with single
+// sign-on. It creates no password and no link of its own: their first sign-in is matched to
+// the account by their verified email.
+func (s *Service) WelcomeCustomer(ctx context.Context, tx pgx.Tx, by *authz.Actor, u dbq.User, portal Portal, providers []string) error {
+	return s.email(ctx, tx, customerWelcomeEmail(u.Email, u.DisplayName, by, portal, providers))
+}
+
 // SignUpCustomer creates a customer account from a portal's sign-up form and emails a link to
 // choose a password, which confirms the address. It answers the same way, and takes about as
 // long, whether or not the address already has an account: an existing account is emailed how
@@ -142,6 +149,22 @@ func customerInviteEmail(to, name string, by *authz.Actor, portal Portal, link s
 			fmt.Sprintf("This link works once and expires on %s.", expires.UTC().Format("2 January 2006 at 15:04 MST")),
 		},
 		Action: "Choose a password", URL: link, Footer: ignoreFooter, Look: portal.Look,
+	}
+}
+
+func customerWelcomeEmail(to, name string, by *authz.Actor, portal Portal, providers []string) email {
+	with := "single sign-on"
+	if len(providers) > 0 {
+		with = strings.Join(providers, " or ")
+	}
+	return email{
+		To: to, Subject: "Get help from " + portal.Name, Heading: "Get help from " + portal.Name,
+		Lines: []string{
+			fmt.Sprintf("Hi %s,", name),
+			fmt.Sprintf("%s added you to the %s help centre, where you can raise requests and follow them.", inviter(by), portal.Name),
+			fmt.Sprintf("Sign in with %s as %s. There is no new password to choose.", with, to),
+		},
+		Action: "Open the help centre", URL: portal.URL, Footer: "If you were not expecting this, you can ignore this email.", Look: portal.Look,
 	}
 }
 

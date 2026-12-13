@@ -3,7 +3,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, Trash2, UserPlus, UsersRound } from "lucide-react";
 import { api, ApiError, unwrap } from "@/api/client";
-import { hasPermission, useProject } from "@/api/queries";
+import { hasPermission, providersQuery, useProject } from "@/api/queries";
 import { Badge, Button, EmptyState, Field, IconButton, Input, Modal, PageHeader, PageSpinner, table, useConfirm, useToast } from "@/components/ui";
 import { ErrorBox } from "@/components/ErrorBox";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -16,8 +16,8 @@ const route = getRouteApi("/app/projects/$projectKey/customers");
 
 /**
  * CustomersPage lists the people who may raise requests in a service project's help centre.
- * Agents with the customer.manage permission add them by email (a new customer account gets an
- * invitation) and remove them.
+ * Agents with the customer.manage permission add them by email (a new customer account is told
+ * to sign in with single sign-on, or gets an invitation to choose a password) and remove them.
  */
 export function CustomersPage() {
   const { projectKey } = route.useParams();
@@ -80,7 +80,7 @@ export function CustomersPage() {
           <EmptyState
             icon={<UsersRound className="size-8" />}
             title={dq ? `No ${t.one} matches` : `No ${t.many} yet`}
-            body={dq ? "Try another name or email address." : "Add the people you support by email; new ones get an invitation to choose a password."}
+            body={dq ? "Try another name or email address." : "Add the people you support by email; new ones get an account and an email saying how to sign in."}
             action={canManage && !dq && <Button onClick={() => setAdding(true)}>Add {t.one}</Button>}
           />
         </div>
@@ -159,20 +159,28 @@ function AddCustomerDialog({ projectKey, open, onClose, terms: t }: { projectKey
   const toast = useToast();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  // With single sign-on set up, new people use it unless the adder asks for a password invitation.
+  const providers = useQuery({ ...providersQuery, enabled: open });
+  const sso = (providers.data?.providers.length ?? 0) > 0;
+  const passwords = !!providers.data?.localLogin;
+  const [invite, setInvite] = useState(false);
+  const signIn = sso ? (invite && passwords ? "invitation" : "sso") : undefined;
+  const ssoNames = providers.data?.providers.map((p) => p.name).join(" or ") || "single sign-on";
   const close = () => {
     setEmail("");
     setName("");
+    setInvite(false);
     add.reset();
     onClose();
   };
   const add = useMutation({
     mutationFn: () =>
-      unwrap(api.POST("/projects/{projectKey}/customers", { params: { path: { projectKey } }, body: { email: email.trim(), displayName: name.trim() || undefined } })),
+      unwrap(api.POST("/projects/{projectKey}/customers", { params: { path: { projectKey } }, body: { email: email.trim(), displayName: name.trim() || undefined, signIn } })),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["customers", projectKey] });
       qc.invalidateQueries({ queryKey: ["service-desk", projectKey] });
       // An invitation on a server without email reaches nobody: say so.
-      if (r.invited && !r.emailed) toast.warning(customerAdded(r));
+      if ((r.invited || r.notified) && !r.emailed) toast.warning(customerAdded(r));
       else toast.success(customerAdded(r));
       close();
     },
@@ -201,8 +209,10 @@ function AddCustomerDialog({ projectKey, open, onClose, terms: t }: { projectKey
         }}
       >
         <p className="text-sm text-muted">
-          Someone without an account gets a customer account and an email inviting them to choose a password. People who already have an account (customers of another help centre,
-          or organisation members) are just added.
+          {signIn === "sso"
+            ? `Someone without an account gets a customer account and an email saying where to sign in. They sign in with ${ssoNames} and are matched by this email address.`
+            : "Someone without an account gets a customer account and an email inviting them to choose a password."}{" "}
+          People who already have an account (customers of another help centre, or organisation members) are just added.
         </p>
         <Field label="Email" required error={errs.email}>
           {(id) => <Input id={id} type="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} required />}
@@ -210,6 +220,22 @@ function AddCustomerDialog({ projectKey, open, onClose, terms: t }: { projectKey
         <Field label="Name" hint="For new accounts; they can be asked to change it later." error={errs.displayName}>
           {(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} />}
         </Field>
+        {sso && passwords && (
+          <fieldset>
+            <legend className="mb-1.5 text-[13px] font-medium text-ink">If they have no account yet</legend>
+            <div className="flex flex-col gap-1.5">
+              <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm">
+                <input type="radio" name="sign-in" checked={!invite} onChange={() => setInvite(false)} className="size-4 accent-accent" />
+                <span>They'll use single sign-on</span>
+              </label>
+              <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm">
+                <input type="radio" name="sign-in" checked={invite} onChange={() => setInvite(true)} className="size-4 accent-accent" />
+                <span>Email an invitation to choose a password</span>
+              </label>
+            </div>
+          </fieldset>
+        )}
+        {errs.signIn ? <p className="text-xs text-danger">{errs.signIn}</p> : null}
         {add.error && !Object.keys(errs).length ? <ErrorBox error={add.error} /> : null}
       </form>
     </Modal>
