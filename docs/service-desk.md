@@ -20,11 +20,18 @@ This is a first cut. What it covers, and what it does not yet, is listed under
    request types, six queues and SLAs on business hours (Monday to Friday, 09:00–17:00 UTC).
    Adjust them in **Project settings**: *Help centre*, *Request types*, *Queues* and *SLAs*.
 3. **Customers** (a tab of the project): add the people you support by email. Someone without
-   an account gets a customer account and an invitation email to choose a password (this needs
-   local accounts, see [identity.md](identity.md#local-accounts)); people who already have an
-   account are just added. Without an SMTP server the invitation is created but reaches nobody:
-   the page says so (the API's `emailed` is `false`), and an administrator can set up email or
-   give the customer a temporary password. Agents with the `customer.manage` permission
+   an account gets a customer account; people who already have an account are just added.
+   - With **single sign-on** set up, the new person is emailed where to sign in and uses your
+     identity provider; nothing asks them to choose a password. Their first sign-in is matched
+     to the account by their verified email (see
+     [Employees and single sign-on](#employees-and-single-sign-on)).
+   - Otherwise, or when you pick *Email an invitation to choose a password* in the dialog, they
+     get an invitation email (this needs local accounts, see
+     [identity.md](identity.md#local-accounts)).
+
+   Without an SMTP server either email is created but reaches nobody: the page says so (the
+   API's `emailed` is `false`), and you can tell the person yourself, or an administrator can
+   set up email or give them a temporary password. Agents with the `customer.manage` permission
    (project `member` and `admin` roles) add and remove customers.
 4. Share the help centre's address, `WFM_PUBLIC_URL/portal/KEY`, shown in Project settings →
    Help centre.
@@ -99,6 +106,28 @@ A customer is a person with the organisation role `customer`:
   with SSO: an account created as a customer stays a customer when its owner signs in with SSO
   (matched by verified email). Organisation members can also be customers of a desk; they keep
   their normal access.
+
+### Employees and single sign-on
+
+For a desk whose requesters are your own staff (HR, facilities, internal IT), accounts are
+matched to your identity provider by **verified email**, so nobody needs a second password.
+There are two ways to let people in, and they can be mixed:
+
+- **No list at all.** Set *Who can raise requests* to *Customers and everyone in the
+  organisation*. Anyone who is an organisation member can then raise requests, including people
+  whose account is created at their first sign-in (`WFM_JIT_PROVISIONING`, see
+  [identity.md](identity.md#who-gets-an-account)) or by directory sync. Those people are full
+  members: they can also open the app and see projects that are not private.
+- **Help centre only.** Add people on the Customers tab by email. Each gets a `customer`
+  account and an email saying where to sign in; when they sign in with single sign-on, the
+  provider's verified email links them to that account and they stay a customer.
+
+The email has to match exactly what the provider asserts (case does not matter), the provider
+must mark it verified, and its domain must be allowed (`WFM_ALLOWED_DOMAINS`). An unverified
+address never claims an account. In the API, `signIn` on `POST /projects/{key}/customers` is
+`sso` or `invitation`; left out, it is `sso` when a provider is configured. The answer's
+`notified` says a new account was told where to sign in, as `invited` says an invitation was
+sent.
 
 ## Request types and forms
 

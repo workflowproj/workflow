@@ -7629,12 +7629,21 @@ components:
       properties:
         email: { type: string, minLength: 3, maxLength: 254 }
         displayName: { type: string, maxLength: 120 }
+        signIn:
+          type: string
+          enum: [invitation, sso]
+          description: >-
+            How someone without an account will sign in. `sso`: single sign-on, matched by their verified email
+            at their first sign-in; they are emailed where to sign in, with no password to choose. `invitation`:
+            an emailed link to choose a password. Left out, it is `sso` when a single sign-on provider is
+            configured and `invitation` otherwise. Ignored for people who already have an account.
     ServiceCustomerAdded:
       type: object
-      required: [customer, invited, emailed]
+      required: [customer, invited, notified, emailed]
       properties:
         customer: { $ref: '#/components/schemas/ServiceCustomer' }
         invited: { type: boolean, description: A new customer account was created with an invitation to choose a password }
+        notified: { type: boolean, description: A new customer account was created for single sign-on and told by email where to sign in }
         emailed: { $ref: '#/components/schemas/Emailed' }
     Queue:
       type: object
