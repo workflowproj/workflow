@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"github.com/workflowproj/workflow/internal/branding"
+	"github.com/workflowproj/workflow/internal/mail"
 	htmltemplate "html/template"
 	"regexp"
 	"strings"
@@ -42,12 +43,21 @@ type Email struct {
 	Look *branding.Brand
 }
 
-// Logo is the logo's address, or "".
-func (e Email) Logo() string {
-	if e.Look == nil {
+// Logo is what the header's image points at: the logo carried inside the email, or "" when
+// there is none (the name is written instead).
+func (e Email) Logo() htmltemplate.URL {
+	if e.Look == nil || len(e.Look.EmailLogo) == 0 {
 		return ""
 	}
-	return e.Look.LogoURL
+	return htmltemplate.URL("cid:" + branding.EmailLogoCID) // #nosec G203 -- a constant
+}
+
+// inline are the images the email carries.
+func (e Email) inline() []mail.Inline {
+	if e.Logo() == "" {
+		return nil
+	}
+	return []mail.Inline{{CID: branding.EmailLogoCID, ContentType: "image/png", Data: e.Look.EmailLogo}}
 }
 
 // Accent is the colour of links and the button on a light background.

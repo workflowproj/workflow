@@ -452,7 +452,7 @@ func (s *Service) message(to string, e Email, unsubURL, thread string) (mail.Mes
 		h["References"] = thread
 		h["In-Reply-To"] = thread
 	}
-	return mail.Message{To: []string{to}, Subject: e.Subject, Text: text, HTML: html, Headers: h}, nil
+	return mail.Message{To: []string{to}, Subject: e.Subject, Text: text, HTML: html, Headers: h, Inline: e.inline()}, nil
 }
 
 func (s *Service) threadID(issueID uuid.UUID) string {

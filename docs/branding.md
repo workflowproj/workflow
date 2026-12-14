@@ -47,9 +47,14 @@ scripts. A square or wide image on a transparent background works best, and it h
 both the light and the dark theme, since the same image is used for both.
 
 Logos are stored in the database (nothing to mount or back up separately) and are served
-publicly at an unguessable address, so that sign-in pages and emails can show them. Replacing or
-removing a logo deletes the old image. Many mail apps only show images once the reader allows
-them; the name is always there as text.
+publicly at an unguessable address, so that sign-in pages can show them. Replacing or removing a
+logo deletes the old image.
+
+**In emails** the logo travels inside each message, as a small PNG made from what you uploaded
+(at most 56 pixels high, a few kilobytes), not as a link to this server. So it shows on an
+install that the internet cannot reach, in mail apps that draw no WebP, and without the reader
+having to allow remote images. An animated GIF sends its first frame. If no picture can be made
+of the file, emails write the name instead.
 
 ## Projects
 
@@ -96,7 +101,8 @@ are in the audit log as `branding.update`, `branding.logo`, `project.color` and 
 
 ## Limits
 
-- One logo for both themes, and no separate favicon or email logo.
+- One logo for both themes, and no separate favicon or email logo (emails carry a small copy of
+  the same one).
 - The colour is a single accent; fonts, backgrounds and the layout are not configurable, and
   there is no custom CSS.
 - Sign-in pages of an external identity provider (OIDC, SAML) are that provider's to brand.
