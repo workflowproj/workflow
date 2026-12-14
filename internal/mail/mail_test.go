@@ -1,7 +1,9 @@
 package mail
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -10,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/workflowproj/workflow/internal/jobs"
 )
 
 func TestBuildAlternative(t *testing.T) {
@@ -72,5 +76,69 @@ func TestMemoryMailbox(t *testing.T) {
 	}
 	if got := m.Messages("A@X"); len(got) != 1 {
 		t.Fatalf("filter by recipient: %d", len(got))
+	}
+}
+
+func TestBuildInlineImage(t *testing.T) {
+	m := Message{
+		To: []string{"a@example.com"}, Subject: "Hi", Text: "Hello", HTML: `<img src="cid:wfm-logo"><p>Hello</p>`,
+		Inline: []Inline{{CID: "wfm-logo", ContentType: "image/png", Data: bytes.Repeat([]byte{0x89, 'P', 'N', 'G'}, 100)}},
+	}
+	raw, err := m.Build("Workflow <wfm@example.com>", time.Unix(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, err := netmail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mt, params, _ := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if mt != "multipart/alternative" {
+		t.Fatalf("top level is %s", mt)
+	}
+	alt := multipart.NewReader(msg.Body, params["boundary"])
+	text, err := alt.NextPart()
+	if err != nil || !strings.HasPrefix(text.Header.Get("Content-Type"), "text/plain") {
+		t.Fatalf("first part: %v %v", text, err)
+	}
+	rel, err := alt.NextPart()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mt, params, _ = mime.ParseMediaType(rel.Header.Get("Content-Type"))
+	if mt != "multipart/related" {
+		t.Fatalf("second part is %s", mt)
+	}
+	parts := multipart.NewReader(rel, params["boundary"])
+	html, err := parts.NextPart()
+	if err != nil || !strings.HasPrefix(html.Header.Get("Content-Type"), "text/html") {
+		t.Fatalf("html part: %v %v", html, err)
+	}
+	if b, _ := io.ReadAll(quotedprintable.NewReader(html)); !strings.Contains(string(b), "cid:wfm-logo") {
+		t.Fatalf("html: %s", b)
+	}
+	img, err := parts.NextPart()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if img.Header.Get("Content-ID") != "<wfm-logo>" || img.Header.Get("Content-Type") != "image/png" || img.Header.Get("Content-Disposition") != "inline" {
+		t.Fatalf("image headers: %v", img.Header)
+	}
+	enc, _ := io.ReadAll(img)
+	for _, line := range strings.Split(strings.TrimSpace(string(enc)), "\r\n") {
+		if len(line) > 76 {
+			t.Fatalf("base64 line of %d characters", len(line))
+		}
+	}
+	got, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(string(enc), "\r\n", ""))
+	if err != nil || !bytes.Equal(got, m.Inline[0].Data) {
+		t.Fatalf("image data does not round-trip: %v", err)
+	}
+	if _, err := parts.NextPart(); err != io.EOF {
+		t.Fatalf("extra part: %v", err)
+	}
+	// It survives the queue.
+	if back := FromJob(jobs.SendEmail{Inline: m.Inline}); len(back.Inline) != 1 || back.Inline[0].CID != "wfm-logo" {
+		t.Fatalf("queued message lost its image: %+v", back.Inline)
 	}
 }

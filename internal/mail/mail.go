@@ -8,9 +8,11 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"mime"
 	"mime/multipart"
@@ -37,7 +39,13 @@ type Message struct {
 	Text    string            `json:"text"`
 	HTML    string            `json:"html,omitempty"`
 	Headers map[string]string `json:"headers,omitempty"` // e.g. List-Unsubscribe
+	// Inline are images the HTML shows as <img src="cid:...">: they travel inside the email, so
+	// they show where the reader's mail service cannot fetch from this server.
+	Inline []Inline `json:"inline,omitempty"`
 }
+
+// Inline is an image sent inside an email and shown by its Content-ID.
+type Inline = jobs.InlineImage
 
 // Sender delivers a message now.
 type Sender interface {
@@ -57,7 +65,7 @@ func Queue(ctx context.Context, enq jobs.Enqueuer, tx pgx.Tx, m Message) error {
 	if len(m.To) == 0 {
 		return nil
 	}
-	job := jobs.SendEmail{To: m.To, Subject: m.Subject, Text: m.Text, HTML: m.HTML, Headers: m.Headers}
+	job := jobs.SendEmail{To: m.To, Subject: m.Subject, Text: m.Text, HTML: m.HTML, Headers: m.Headers, Inline: m.Inline}
 	var err error
 	if tx != nil {
 		_, err = enq.InsertTx(ctx, tx, job, nil)
@@ -69,7 +77,7 @@ func Queue(ctx context.Context, enq jobs.Enqueuer, tx pgx.Tx, m Message) error {
 
 // FromJob turns a queued job back into a message.
 func FromJob(j jobs.SendEmail) Message {
-	return Message{To: j.To, Subject: j.Subject, Text: j.Text, HTML: j.HTML, Headers: j.Headers}
+	return Message{To: j.To, Subject: j.Subject, Text: j.Text, HTML: j.HTML, Headers: j.Headers, Inline: j.Inline}
 }
 
 // ---------------------------------------------------------------------------
@@ -188,7 +196,11 @@ func (m Message) Build(from string, now time.Time) ([]byte, error) {
 	if err := part(w, "text/plain", m.Text); err != nil {
 		return nil, err
 	}
-	if err := part(w, "text/html", m.HTML); err != nil {
+	if len(m.Inline) == 0 {
+		if err := part(w, "text/html", m.HTML); err != nil {
+			return nil, err
+		}
+	} else if err := m.related(w, part); err != nil {
 		return nil, err
 	}
 	if err := w.Close(); err != nil {
@@ -196,6 +208,43 @@ func (m Message) Build(from string, now time.Time) ([]byte, error) {
 	}
 	b.Write(body.Bytes())
 	return b.Bytes(), nil
+}
+
+// related writes the HTML with its inline images as one multipart/related part of w.
+func (m Message) related(w *multipart.Writer, part func(*multipart.Writer, string, string) error) error {
+	var body bytes.Buffer
+	rw := multipart.NewWriter(&body)
+	if err := part(rw, "text/html", m.HTML); err != nil {
+		return err
+	}
+	for _, in := range m.Inline {
+		pw, err := rw.CreatePart(textproto.MIMEHeader{
+			"Content-Type":              {in.ContentType},
+			"Content-Transfer-Encoding": {"base64"},
+			"Content-ID":                {"<" + in.CID + ">"},
+			"Content-Disposition":       {"inline"},
+		})
+		if err != nil {
+			return err
+		}
+		enc := base64.StdEncoding.EncodeToString(in.Data)
+		for len(enc) > 0 {
+			n := min(76, len(enc))
+			if _, err := io.WriteString(pw, enc[:n]+"\r\n"); err != nil {
+				return err
+			}
+			enc = enc[n:]
+		}
+	}
+	if err := rw.Close(); err != nil {
+		return err
+	}
+	pw, err := w.CreatePart(textproto.MIMEHeader{"Content-Type": {`multipart/related; type="text/html"; boundary=` + rw.Boundary()}})
+	if err != nil {
+		return err
+	}
+	_, err = pw.Write(body.Bytes())
+	return err
 }
 
 func writeQP(w interface{ Write([]byte) (int, error) }, s string) error {

@@ -1,8 +1,15 @@
 package integration
 
 import (
+	"bytes"
+	"encoding/base64"
+	"image"
+	"image/png"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/workflowproj/workflow/internal/mail"
 )
 
 // A 1x1 PNG, and things that are not logos.
@@ -89,7 +96,12 @@ func TestBranding(t *testing.T) {
 	if r := ada.uploadWith("PUT", "/api/v1/projects/HRB/logo", "logo.svg", evilSVG); r.Status != 400 {
 		t.Errorf("svg project logo: %d", r.Status)
 	}
-	r = ada.uploadWith("PUT", "/api/v1/projects/HRB/logo", "logo.png", tinyPNG)
+	// A real picture this time (8x4), so that emails can carry it.
+	var pic bytes.Buffer
+	if err := png.Encode(&pic, image.NewNRGBA(image.Rect(0, 0, 8, 4))); err != nil {
+		t.Fatal(err)
+	}
+	r = ada.uploadWith("PUT", "/api/v1/projects/HRB/logo", "logo.png", pic.String())
 	eq(t, r.Status, 200, "project logo: "+string(r.Body))
 	projectLogo := str(r.JSON(), "logoUrl")
 	var list []obj
@@ -117,17 +129,32 @@ func TestBranding(t *testing.T) {
 
 	// Emails. A notification to staff wears the organisation's name, logo and colour (made
 	// readable: #0f766e already is on white).
+	webp, err := base64.StdEncoding.DecodeString(webpLogo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r = ada.uploadWith("PUT", "/api/v1/admin/branding/logo", "logo.webp", string(webp))
+	eq(t, r.Status, 200, "webp logo: "+string(r.Body))
+	second = str(r.JSON(), "logoUrl")
+	eq(t, anon.do("GET", second, nil).Header.Get("Content-Type"), "image/webp", "the site still serves the WebP")
 	ada.createProject("KAN", "kanban")
 	ada.must("POST", "/api/v1/projects/KAN/members", obj{"userId": mel.id(), "roleKey": "member"}, 201, nil)
 	ada.createIssue("KAN", "task", "Order chairs", obj{"assigneeId": mel.id()})
 	e.DrainJobs()
 	e.flushEmails()
 	staff := e.mailText("mel@example.com")
-	for _, want := range []string{second, `alt="Acme Desk"`, "#0f766e"} {
+	for _, want := range []string{`alt="Acme Desk"`, "#0f766e"} {
 		if !strings.Contains(staff, want) {
 			t.Errorf("staff email lacks %q", want)
 		}
 	}
+	// Emails carry the logo inside them, as a small PNG, and never link to this server for it:
+	// a private install's address is out of a mail service's reach, and not every mail client
+	// draws WebP.
+	carriesLogo(t, "staff email", lastMail(t, e, "mel@example.com"), 112, 56)
+	var sent obj
+	ada.must("POST", "/api/v1/admin/email/test", nil, 200, &sent)
+	carriesLogo(t, "test email", lastMail(t, e, "ada@example.com"), 112, 56)
 	if strings.Contains(staff, "#2563eb") {
 		t.Error("staff email still has the default colour")
 	}
@@ -135,10 +162,22 @@ func TestBranding(t *testing.T) {
 	rt := ada.requestType("HRB", "Ask HR a question")
 	eve.raise("HRB", str(rt, "id"), obj{"summary": "How many days of leave do I have?"})
 	cust := e.mailText("eve@example.com")
-	for _, want := range []string{projectLogo, "#be123c", "Your People team account"} {
+	for _, want := range []string{"#be123c", "Your People team account"} {
 		if !strings.Contains(cust, want) {
 			t.Errorf("customer email lacks %q", want)
 		}
+	}
+	// The project's 8x4 logo, not the organisation's.
+	for _, m := range e.mailTo("eve@example.com") {
+		carriesLogo(t, "desk email "+m.Subject, m.Message, 8, 4)
+	}
+	// A logo no picture can be made of leaves the name in its place, not a broken image.
+	r = ada.uploadWith("PUT", "/api/v1/admin/branding/logo", "logo.gif", tinyGIF)
+	eq(t, r.Status, 200, "gif logo: "+string(r.Body))
+	second = str(r.JSON(), "logoUrl")
+	ada.must("POST", "/api/v1/admin/email/test", nil, 200, &sent)
+	if m := lastMail(t, e, "ada@example.com"); len(m.Inline) != 0 || strings.Contains(m.HTML, "<img") || !strings.Contains(m.HTML, "Acme Desk") {
+		t.Errorf("email with an unreadable logo: %d inline images\n%s", len(m.Inline), m.HTML)
 	}
 
 	// Back to the defaults.
@@ -164,5 +203,37 @@ func TestBranding(t *testing.T) {
 		if ada.auditActions()[a] == 0 {
 			t.Errorf("audit lacks %s", a)
 		}
+	}
+}
+
+// A 240x120 lossless WebP.
+const webpLogo = "UklGRjQAAABXRUJQVlA4TCgAAAAv78AdAA/wu/9D/P/tf/7jwUAmgqGB/i01MArwZ4no/wSUxNaY3wNf"
+
+func lastMail(t *testing.T, e *Env, to string) mail.Message {
+	t.Helper()
+	msgs := e.mailTo(to)
+	if len(msgs) == 0 {
+		t.Fatalf("no email to %s", to)
+	}
+	return msgs[len(msgs)-1].Message
+}
+
+// carriesLogo checks that an email shows its logo from an image inside the email.
+func carriesLogo(t *testing.T, what string, m mail.Message, w, h int) {
+	t.Helper()
+	if !strings.Contains(m.HTML, `src="cid:wfm-logo"`) || strings.Contains(m.HTML, "/api/v1/logos/") {
+		t.Errorf("%s does not show the logo it carries:\n%s", what, m.HTML)
+		return
+	}
+	if len(m.Inline) != 1 || m.Inline[0].CID != "wfm-logo" || m.Inline[0].ContentType != "image/png" {
+		t.Errorf("%s: inline images %+v", what, m.Inline)
+		return
+	}
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(m.Inline[0].Data))
+	if err != nil || format != "png" || cfg.Width != w || cfg.Height != h {
+		t.Errorf("%s: logo is %s %dx%d (%v), want png %dx%d", what, format, cfg.Width, cfg.Height, err, w, h)
+	}
+	if raw, err := m.Build("Workflow <wfm@example.com>", time.Now()); err != nil || !bytes.Contains(raw, []byte("Content-Id: <wfm-logo>")) && !bytes.Contains(raw, []byte("Content-ID: <wfm-logo>")) {
+		t.Errorf("%s: the built message has no inline logo (%v)", what, err)
 	}
 }

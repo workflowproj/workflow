@@ -51,6 +51,15 @@ type SendEmail struct {
 	Text    string            `json:"text"`
 	HTML    string            `json:"html,omitempty"`
 	Headers map[string]string `json:"headers,omitempty"`
+	// Inline are the images the HTML shows by Content-ID (the logo).
+	Inline []InlineImage `json:"inline,omitempty"`
+}
+
+// InlineImage is an image sent inside an email.
+type InlineImage struct {
+	CID         string `json:"cid"`
+	ContentType string `json:"contentType"`
+	Data        []byte `json:"data"`
 }
 
 func (SendEmail) Kind() string { return "email_send" }
