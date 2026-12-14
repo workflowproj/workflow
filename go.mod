@@ -7,7 +7,7 @@ toolchain go1.26.10
 require (
 	cel.dev/cel-go v0.33.4
 	github.com/coreos/go-oidc/v3 v3.22.0
-	github.com/emersion/go-imap/v2 v2.0.0-beta.9
+	github.com/emersion/go-imap/v2 v2.0.0-beta.10
 	github.com/exaring/otelpgx v0.14.0
 	github.com/getkin/kin-openapi v0.153.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
