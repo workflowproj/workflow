@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.9.2](https://github.com/workflowproj/workflow/compare/v0.9.1...v0.9.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* **deps:** bump github.com/emersion/go-imap/v2 from 2.0.0-beta.9 to 2.0.0-beta.10 ([#93](https://github.com/workflowproj/workflow/issues/93)) ([fad0448](https://github.com/workflowproj/workflow/commit/fad0448e1c8b118045ee31242caced7afcfda8b3))
+* **deps:** bump node from 22.23.5-alpine3.24 to 22.24.0-alpine3.24 in the base-images group ([#90](https://github.com/workflowproj/workflow/issues/90)) ([75e6e9d](https://github.com/workflowproj/workflow/commit/75e6e9d2b91200ee5d233d635bb831f101ce3844))
+* **deps:** bump the go-minor-and-patch group across 1 directory with 6 updates ([#92](https://github.com/workflowproj/workflow/issues/92)) ([b78221c](https://github.com/workflowproj/workflow/commit/b78221c2df049802c176c66a09420ea275a360eb))
+* **deps:** bump the npm-minor-and-patch group in /web with 10 updates ([#95](https://github.com/workflowproj/workflow/issues/95)) ([74d38a8](https://github.com/workflowproj/workflow/commit/74d38a87036e3ae96cfc4dd26e4845eec75dcee9))
+
 ## [0.9.1](https://github.com/workflowproj/workflow/compare/v0.9.0...v0.9.1) (2026-12-14)
 
 
