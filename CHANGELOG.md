@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/workflowproj/workflow/compare/v0.9.0...v0.9.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **branding:** embed the logo in emails so it shows on private installs ([#97](https://github.com/workflowproj/workflow/issues/97)) ([60b267c](https://github.com/workflowproj/workflow/commit/60b267c3c620e4190abf7a93ff70a0acd1dd50b4))
+
 ## [0.9.0](https://github.com/workflowproj/workflow/compare/v0.8.0...v0.9.0) (2026-12-13)
 
 
