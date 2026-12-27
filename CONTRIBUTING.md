@@ -237,6 +237,22 @@ multi-arch image signed with Cosign (keyless) with an attested SBOM, the Helm ch
 OCI artifact, and offline bundles for amd64 and arm64, attached to the release. To force a
 version, add a `Release-As: 1.0.0` footer to a commit.
 
+### Checks on the release pull request
+
+GitHub holds the CI and Security runs for approval on a pull request that a workflow opened with
+its built-in token, and marks them failed if the pull request is merged before anyone approves
+them. To have them run by themselves, give release-please a token of its own:
+
+1. Create a fine-grained personal access token owned by the organisation, limited to this
+   repository, with **Contents** and **Pull requests** set to read and write.
+2. Save it as the repository's Actions secret `RELEASE_PLEASE_TOKEN`.
+
+The release pull request is then opened by the token's owner, its checks run like any other pull
+request's, and the tag it creates starts `release.yml` directly. When the token expires the
+Release Please run fails until the secret is renewed. Without the secret everything still works
+with the built-in token: approve the held runs with **Approve and run** before merging, or ignore
+them.
+
 ## Documentation
 
 The reference documentation lives in `docs/`, next to the code it describes; change it in the same
