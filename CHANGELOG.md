@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.3](https://github.com/workflowproj/workflow/compare/v0.9.2...v0.9.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* **deps:** bump the go-minor-and-patch group with 5 updates ([#101](https://github.com/workflowproj/workflow/issues/101)) ([ae951f7](https://github.com/workflowproj/workflow/commit/ae951f765b964c5f585bd9787880fa8cdb32019c))
+* **deps:** bump the npm-minor-and-patch group in /web with 8 updates ([#103](https://github.com/workflowproj/workflow/issues/103)) ([d1f43cb](https://github.com/workflowproj/workflow/commit/d1f43cb625b248c97e7a0bfe41bbe076dee3be65))
+
 ## [0.9.2](https://github.com/workflowproj/workflow/compare/v0.9.1...v0.9.2) (2026-12-15)
 
 
