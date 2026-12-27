@@ -2,8 +2,15 @@ name: Release Please
 
 # Conventional commits on main -> a release PR with the next semver version, CHANGELOG.md and the
 # chart version. Merging it tags vX.Y.Z and creates the GitHub release; release.yml then builds and
-# attaches the artifacts. A tag pushed with GITHUB_TOKEN triggers no workflows, so release.yml is
-# started with workflow_dispatch on the new tag instead.
+# attaches the artifacts.
+#
+# With the RELEASE_PLEASE_TOKEN secret set (see CONTRIBUTING.md), the release PR and the tag come
+# from that token: CI and Security run on the release PR without waiting for approval, and the tag
+# push starts release.yml by itself.
+#
+# Without the secret, GITHUB_TOKEN is used: runs on the release PR are held for approval, and a tag
+# pushed with GITHUB_TOKEN triggers no workflows, so release.yml is started with workflow_dispatch
+# on the new tag instead.
 on:
   push:
     branches: [main]
@@ -23,11 +30,17 @@ jobs:
       contents: write
       pull-requests: write
       actions: write
+    env:
+      # Secrets cannot be read in a step's "if", so the check is made here.
+      HAS_RELEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN != '' }}
     steps:
       - id: rp
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+      # Only for the GITHUB_TOKEN path: with the secret, the tag push has already started release.yml.
       - name: Build and publish the release
-        if: steps.rp.outputs.release_created == 'true'
+        if: steps.rp.outputs.release_created == 'true' && env.HAS_RELEASE_TOKEN != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.rp.outputs.tag_name }}
