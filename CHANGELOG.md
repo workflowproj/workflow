@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.4](https://github.com/workflowproj/workflow/compare/v0.9.3...v0.9.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* **deps:** bump github.com/jackc/pgx/v5 ([#108](https://github.com/workflowproj/workflow/issues/108)) ([1f58a9f](https://github.com/workflowproj/workflow/commit/1f58a9fac6db718a6b384e224b14b06a042d928e))
+* **deps:** bump the npm-minor-and-patch group in /web with 3 updates ([#109](https://github.com/workflowproj/workflow/issues/109)) ([cdf1874](https://github.com/workflowproj/workflow/commit/cdf1874e2e80f17c18875ddb4472fcb8add017b1))
+
 ## [0.9.3](https://github.com/workflowproj/workflow/compare/v0.9.2...v0.9.3) (2026-12-22)
 
 
